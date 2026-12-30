@@ -9,8 +9,8 @@ const TZ = 'Asia/Kuala_Lumpur';
 const UNITS = {"A-05":["02","03","03A","05","06","07","08","09","10","11","12"],"A-06":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-07":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-08":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-09":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-10":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-11":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-12":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-13":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-13A":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-15":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-16":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-17":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16"],"A-18":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16"],"A-19":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-20":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-21":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-22":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-23":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-23A":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-25":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-26":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-27":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-28":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-29":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-30":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-31":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-32":["01","02","03","03A","05","06","07","08","09","10"],"B-06":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-07":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-08":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-09":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-10":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-11":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-12":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-13":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-13A":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-15":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-16":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"]};
 const PLACES = ['Management Office', 'Global Ark International School'];
 const TABS = {
-  'Visitors': ['Code', 'Time In', 'Time Out', 'Status', 'Name', 'NRIC / Passport', 'Contact', 'Vehicle No', 'Unit', 'Visitor Type', 'Parking Bay', 'Overnight', 'Remark', 'Source', 'Recorded By', 'Closed By', 'Queue No', 'Key'],
-  'Short Stay': ['Code', 'Created', 'Status', 'Unit', 'Limit', 'Guest', 'NRIC / Passport', 'Vehicle No', 'Email', 'Host Contact', 'Check In', 'Check Out', 'First Checked', 'Inside', 'Last Movement', 'Last Guard', 'Emails Sent', 'Key', 'Host Key'],
+  'Visitors': ['Code', 'Time In', 'Time Out', 'Status', 'Name', 'NRIC / Passport', 'Contact', 'Vehicle No', 'Unit', 'Visitor Type', 'Parking Bay', 'Overnight', 'Remark', 'Source', 'Recorded By', 'Closed By', 'Queue No', 'Key', 'Card No'],
+  'Short Stay': ['Code', 'Created', 'Status', 'Unit', 'Limit', 'Guest', 'NRIC / Passport', 'Vehicle No', 'Email', 'Host Contact', 'Check In', 'Check Out', 'First Checked', 'Inside', 'Last Movement', 'Last Guard', 'Emails Sent', 'Key', 'Host Key', 'Card No'],
   'Movements': ['Time', 'Code', 'Unit', 'Guest', 'Direction', 'Guard'],
   'Permits': ['Id', 'Unit', 'From', 'To', 'Added', 'Pages'],
   'Permit Files': ['Id', 'Page', 'Part', 'Data'],
@@ -105,7 +105,7 @@ const ACTIONS = {
     rate_('walk', 150);
     const v = person_(q), key = Utilities.getUuid(), today = day_(new Date());
     const n = read_('Visitors', 600).filter(r => r['Queue No'] && day_(r['Time In']) === today).length + 1;
-    add_('Visitors', { Code: '', 'Time In': new Date(), Status: 'Waiting', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, Unit: v.unit, 'Visitor Type': v.type, Overnight: 'No', Source: 'Walk-in QR', 'Queue No': String(n), Key: key });
+    add_('Visitors', { Code: '', 'Time In': new Date(), Status: 'Waiting', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, Unit: v.unit, 'Visitor Type': v.type, Overnight: 'No', Source: 'Walk-in QR', 'Queue No': String(n), Key: key, 'Card No': card_(q.card) });
     return { key: key, no: n };
   } },
   walkStatus: { run: q => {
@@ -126,11 +126,12 @@ const ACTIONS = {
     const mine = same.find(s => s['NRIC / Passport'] === v.ic);
     if (mine) {
       if (!mine['First Checked']) { set_('Short Stay', mine._r, { Email: mail, Guest: v.name, 'Vehicle No': plate_(q.plate), 'Host Contact': host, 'Check In': from, 'Check Out': to }); }
+      if (card_(q.card)) set_('Short Stay', mine._r, { 'Card No': card_(q.card) });
       const now = row_('Short Stay', mine._r), sent = sendPass_(now);
       return { key: now['First Checked'] ? '' : now.Key, mail: now['First Checked'] ? hideMail_(now.Email) : now.Email, sent: sent, code: '' };
     }
     if (same.length >= limit) throw err_('full', { n: same.length, max: limit });
-    const s = { Code: code_(), Created: new Date(), Status: 'Active', Unit: v.unit, Limit: String(limit), Guest: v.name, 'NRIC / Passport': v.ic, 'Vehicle No': plate_(q.plate), Email: mail, 'Host Contact': host, 'Check In': from, 'Check Out': to, Inside: 'No', 'Emails Sent': '0', Key: Utilities.getUuid(), 'Host Key': Utilities.getUuid() };
+    const s = { 'Card No': card_(q.card), Code: code_(), Created: new Date(), Status: 'Active', Unit: v.unit, Limit: String(limit), Guest: v.name, 'NRIC / Passport': v.ic, 'Vehicle No': plate_(q.plate), Email: mail, 'Host Contact': host, 'Check In': from, 'Check Out': to, Inside: 'No', 'Emails Sent': '0', Key: Utilities.getUuid(), 'Host Key': Utilities.getUuid() };
     s._r = add_('Short Stay', s);
     const sent = sendPass_(s);
     sendHost_(s);
@@ -159,16 +160,16 @@ const ACTIONS = {
   // ---- guard post
   gstate: { role: 'guard', run: (q, w) => {
     const now = Date.now(), today = day_(new Date()), v = read_('Visitors', 3000);
-    return { today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
+    return { cards: true, today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
       inside: v.filter(r => r.Status === 'Inside').map(visitor_),
-      queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'] })),
+      queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'], card: r['Card No'] || '' })),
       stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || s['Check In'] <= today).map(s => stay_(s, !s['First Checked'])),
       permits: read_('Permits').filter(p => p.To >= today).map(permit_), watch: read_('Watch List').map(w => ({ k: w.Match, m: w.Instruction })) };
   } },
   ocr: { role: 'guard', run: q => { rate_('ocr', 400); const text = readPhoto_(q.img); return q.kind === 'plate' ? { plate: findPlate_(text) } : findId_(text); } },
   enter: { role: 'guard', write: true, run: (q, w) => {
     const refuse = !!q.refuse, v = refuse ? loose_(q) : person_(q);
-    const o = { Code: code_(), 'Time In': new Date(), Status: refuse ? 'Refused' : 'Inside', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, 'Vehicle No': plate_(q.plate), Unit: v.unit, 'Visitor Type': v.type, 'Parking Bay': BAYS.indexOf(q.bay) >= 0 ? q.bay : '', Overnight: q.night ? 'Yes' : 'No', Remark: txt_(q.rem, 200), Source: q.key ? 'Walk-in QR' : q.plate ? 'Guard post, vehicle' : 'Guard post, on foot', 'Recorded By': txt_(q.by, 40) };
+    const o = { Code: code_(), 'Time In': new Date(), Status: refuse ? 'Refused' : 'Inside', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, 'Vehicle No': plate_(q.plate), Unit: v.unit, 'Visitor Type': v.type, 'Parking Bay': BAYS.indexOf(q.bay) >= 0 ? q.bay : '', Overnight: q.night ? 'Yes' : 'No', Remark: txt_(q.rem, 200), Source: q.key ? 'Walk-in QR' : q.plate ? 'Guard post, vehicle' : 'Guard post, on foot', 'Recorded By': txt_(q.by, 40), 'Card No': refuse ? '' : card_(q.card) };
     if (q.key) {
       const r = read_('Visitors', 800).find(x => x.Key === q.key);
       if (!r || r.Status !== 'Waiting') throw err_('gone');
@@ -242,8 +243,8 @@ const ACTIONS = {
 // ---------------------------------------------------------------- shapes sent to the screens
 function guards_() { return read_('Guards').map(g => ({ n: g.Name, s: g.Shift === 'Night' ? 'Night' : 'Day' })); }
 function mask_(s) { return s ? '•••• ' + String(s).slice(-4) : ''; }
-function visitor_(r) { return { code: r.Code, at: ms_(r['Time In']), out: ms_(r['Time Out']), st: r.Status, name: r.Name, ic: mask_(r['NRIC / Passport']), tel: r.Contact || '', plate: r['Vehicle No'] || '', unit: r.Unit, type: r['Visitor Type'], bay: r['Parking Bay'] || '', night: r.Overnight === 'Yes', rem: r.Remark || '', src: r.Source, by: r['Recorded By'], close: r['Closed By'] || '' }; }
-function stay_(s, full) { return { code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
+function visitor_(r) { return { code: r.Code, at: ms_(r['Time In']), out: ms_(r['Time Out']), st: r.Status, name: r.Name, ic: mask_(r['NRIC / Passport']), tel: r.Contact || '', plate: r['Vehicle No'] || '', unit: r.Unit, type: r['Visitor Type'], bay: r['Parking Bay'] || '', night: r.Overnight === 'Yes', rem: r.Remark || '', src: r.Source, by: r['Recorded By'], close: r['Closed By'] || '', card: r['Card No'] || '' }; }
+function stay_(s, full) { return { card: s['Card No'] || '', code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
 function permit_(p) { return { id: p.Id, unit: p.Unit, from: p.From, to: p.To, at: ms_(p.Added), n: Number(p.Pages) }; }
 function open_(s) { const n = new Date(), d = day_(n); return d >= s['Check In'] && (d < s['Check Out'] || d === s['Check Out'] && Number(Utilities.formatDate(n, TZ, 'H')) < 12); }
 function dropPermit_(id) { drop_('Permit Files', r => r.Id === id); drop_('Permits', r => r.Id === id); }
@@ -254,6 +255,7 @@ function err_(code, detail) { const e = new Error(code); e.code = code; e.detail
 function txt_(s, n) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/^[\s=+\-@']+/, '').trim().slice(0, n || 100); }
 function tel_(s) { return String(s || '').replace(/[^\d\s-]/g, '').trim().slice(0, 25); }
 function plate_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12).replace(/^([A-Z]+)(\d+)/, '$1 $2'); }
+function card_(s) { const m = String(s || '').toUpperCase().match(/^([VCS])-?(\d{3})$/); return m ? m[1] + '-' + m[2] : ''; }
 function unit_(s) {
   s = txt_(s, 40);
   const m = s.toUpperCase().match(/^([A-C])[\s-]*(\d{1,2}[A-Z]?)[\s-]+(\d{1,2}[A-Z]?)$/) || s.toUpperCase().match(/^([A-C])(\d{2}[A-Z]?)(\d{2}[A-Z]?)$/), z = x => x.replace(/^\d(?!\d)/, d => '0' + d);
@@ -315,6 +317,7 @@ function row_(n, r) { return read_(n).find(o => o._r === r); }
 function add_(n, o) {
   const sh = sheet_(n), H = TABS[n], r = sh.getLastRow() + 1;
   if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);
+  const top = sh.getRange(1, H.length); if (!top.getValues()[0][0]) top.setValues([[H[H.length - 1]]]).setFontWeight('bold').setBackground('#40145b').setFontColor('#ffffff');
   sh.getRange(r, 1, 1, H.length).setNumberFormats([H.map(h => TIMES.indexOf(h) >= 0 ? 'dd/MM/yyyy HH:mm' : '@')]).setValues([H.map(h => o[h] == null ? '' : o[h])]);
   return r;
 }
