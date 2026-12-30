@@ -1,0 +1,264 @@
+'use strict';
+{
+const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const store = { get(k) { try { return localStorage.getItem('tv_' + k) } catch { return null } }, set(k, v) { try { v == null ? localStorage.removeItem('tv_' + k) : localStorage.setItem('tv_' + k, v) } catch { } } };
+let L = store.get('lang') || 'en', view = '', mode = 'car', G = null, O = null, lastG = 0, wait = null, tab = 'permits', timer = 0, failed = false;
+const t = (e, b) => L == 'bm' ? b : e;
+const SITE = location.origin + location.pathname.replace(/index\.html$/, '');
+const TYPES = [['Visitor / family', 'Pelawat / keluarga'], ['Delivery', 'Penghantaran'], ['E-hailing', 'E-hailing'], ['Home services', 'Servis rumah'], ['Contractor', 'Kontraktor'], ['Mover', 'Pemindah'], ['Others', 'Lain-lain'], ['Short-stay guest', 'Tetamu short-stay']];
+const BAYS = [['Visitor parking', 'Parkir pelawat'], ['Motorcycle parking', 'Parkir motosikal'], ['Drop-off only', 'Turun / hantar sahaja'], ['Loading area', 'Kawasan memunggah']];
+const say = (P, v) => { const p = P.find(x => x[0] == v); return p ? t(...p) : v };
+
+// ---- dates are Malaysia time on every device
+const my = x => new Date(+x + 288e5), p2 = n => String(n).padStart(2, '0');
+const day = x => my(x).toISOString().slice(0, 10), dm = s => s.split('-').reverse().join('/'), dt = x => dm(day(x)), tm = x => my(x).toISOString().slice(11, 16);
+const today = () => day(Date.now()), plus = (s, n) => new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10), dow = s => new Date(s + 'T00:00:00Z').getUTCDay();
+const minute = () => my(Date.now()).getUTCHours() * 60 + my(Date.now()).getUTCMinutes();
+const shift = () => { const h = my(Date.now()).getUTCHours(); return h >= 7 && h < 19 ? today() + 'M' : (h < 7 ? plus(today(), -1) : today()) + 'N' };
+
+// ---- tidy what people type
+const flat = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const plate = s => flat(s).replace(/^([A-Z]+)(\d+)/, '$1 $2');
+const ic = s => { const d = flat(s); return /^\d{12}$/.test(d) ? d.slice(0, 6) + '-' + d.slice(6, 8) + '-' + d.slice(8) : d };
+const okIc = s => /^\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])-\d\d-\d{4}$/.test(s) || /^(?=.*\d)(?=.*[A-Z])[A-Z0-9]{6,15}$/.test(s);
+const unit = s => { s = String(s || '').trim(); const u = s.toUpperCase(), z = x => x.replace(/^\d(?!\d)/, d => '0' + d), m = u.match(/^([A-C])[\s-]*(\d{1,2}[A-Z]?)[\s-]+(\d{1,2}[A-Z]?)$/) || u.match(/^([A-C])(\d{2}[A-Z]?)(\d{2}[A-Z]?)$/); return m ? m[1] + '-' + z(m[2]) + '-' + z(m[3]) : s };
+const isUnit = u => /^[A-C]-\w{2,3}-\w{2,3}$/.test(u), okUnit = u => isUnit(u) || [...$('places').options].some(o => o.value == u);
+
+// ---- talking to Google
+const MSG = {
+  bad: ['Something is missing. Check the form.', 'Ada maklumat yang kurang. Semak borang.'], name: ['Enter the name.', 'Isi nama.'], ic: ['Check the IC: 12 digits, or a passport number.', 'Semak IC: 12 digit, atau no. pasport.'],
+  unit: ['This unit is not in the building list. Check the number, like A-08-07.', 'Unit ini tiada dalam senarai bangunan. Semak nombor, cth. A-08-07.'], mail: ['Check the email address.', 'Semak alamat email.'], host: ["Enter the host's contact number.", 'Isi telefon host.'],
+  dates: ['Check the dates. Check-out must be after check-in, up to 90 days.', 'Semak tarikh. Tarikh keluar mesti selepas tarikh masuk, sehingga 90 hari.'], unlisted: ['This unit is not registered for short stays. Ask your host to contact the management office.', 'Unit ini tidak berdaftar untuk short-stay. Minta host hubungi pejabat pengurusan.'],
+  full: ['This unit is full for these dates.', 'Unit ini sudah penuh pada tarikh ini.'], mails: ['The pass was already sent several times. Show your IC to the guard.', 'Pas sudah dihantar beberapa kali. Tunjuk IC kepada guard.'],
+  gone: ['This was already changed. The list has been updated.', 'Rekod ini sudah berubah. Senarai telah dikemas kini.'], pin: ['Wrong code. Try again.', 'Kod salah. Cuba lagi.'], locked: ['Too many wrong codes. Wait 15 minutes.', 'Terlalu banyak kod salah. Tunggu 15 minit.'],
+  auth: ['This device is not connected any more.', 'Peranti ini tidak lagi disambung.'], busy: ['The system is busy. Try again in a moment.', 'Sistem sibuk. Cuba sebentar lagi.'], file: ['This file could not be used. Try a JPG, PNG or PDF.', 'Fail ini tidak dapat digunakan. Cuba JPG, PNG atau PDF.'],
+  net: ['No connection. Check the internet and try again.', 'Tiada sambungan. Semak internet dan cuba lagi.'], server: ['The system had a problem. Try again.', 'Sistem ada masalah. Cuba lagi.'], off: ['The system is not connected yet.', 'Sistem belum disambung.'] };
+const why = x => { const m = MSG[x.code] || MSG.server; return x.code == 'full' && x.d ? t(`This unit already has ${x.d.n} guests for these dates. The limit is ${x.d.max}.`, `Unit ini sudah ada ${x.d.n} tetamu pada tarikh ini. Had ialah ${x.d.max}.`) : t(...m) };
+const fail = (code, d) => Object.assign(new Error(code), { code, d });
+async function api(a, d = {}, role) {
+  if (!window.API_URL) throw fail('off');
+  const body = JSON.stringify({ ...d, a, t: role ? store.get(role) : undefined, rid: crypto.randomUUID() });
+  for (let i = 0; ; i++) {
+    let r;
+    try {
+      const c = new AbortController(), k = setTimeout(() => c.abort(), a == 'permitAdd' ? 90000 : 40000);
+      try { r = await (await fetch(window.API_URL, { method: 'POST', body, redirect: 'follow', signal: c.signal })).json() } finally { clearTimeout(k) }
+    } catch { if (i < 1) { await new Promise(y => setTimeout(y, 1200)); continue } throw fail('net') }
+    if (r.ok) return r;
+    if (r.e == 'busy' && i < 1) { await new Promise(y => setTimeout(y, 1500)); continue }
+    if (r.e == 'auth' && role) { store.set(role, null); route() }
+    throw fail(r.e, r.d);
+  }
+}
+async function hold(btns, f) { btns = [btns].flat().filter(Boolean); const old = btns.map(b => b.textContent); btns.forEach(b => b.disabled = true); if (btns[0]) btns[0].textContent = t('Please wait…', 'Sila tunggu…'); try { return await f() } finally { btns.forEach((b, i) => { b.disabled = false; b.textContent = old[i] }) } }
+function bad(el, box, m) { $(box).hidden = false; $(box).textContent = m; if (el) $(el).focus() }
+
+const qr = s => { const q = qrcode(0, 'M'); q.addData(s); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }) };
+let onclose = null;
+function dlg(html, btns, wide) { onclose?.(); onclose = null; $('dlg').className = wide ? 'wide' : ''; $('db').innerHTML = html; $('da').replaceChildren(...btns.map(([l, f, c]) => { const b = document.createElement('button'); b.className = 'b ' + (c || ''); b.textContent = l; b.onclick = async () => { if (!f) return $('dlg').close(); const e = $('db').querySelector('.dlgerr'); e?.remove(); try { if (await hold([b, ...[...$('da').children].filter(x => x != b)], f) !== false) $('dlg').close() } catch (x) { const p = document.createElement('p'); p.className = 'warn dlgerr'; p.setAttribute('role', 'alert'); p.textContent = why(x); $('db').append(p) } }; return b })); if (!$('dlg').open) $('dlg').showModal() }
+$('dlg').addEventListener('close', () => { onclose?.(); onclose = null; if (view == 'guard' && G) needGuard() });
+const rowsDl = f => '<dl>' + f.map(x => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('') + '</dl>';
+
+// ---- language
+function lang() {
+  document.documentElement.lang = L == 'bm' ? 'ms' : 'en'; document.querySelectorAll('[data-bm]').forEach(e => { e.dataset.en ??= e.textContent; e.textContent = L == 'bm' ? e.dataset.bm : e.dataset.en });
+  $('lang').textContent = t('BM', 'EN'); $('lang').setAttribute('aria-label', t('Tukar ke Bahasa Melayu', 'Switch to English'));
+  for (const [i, P] of [['w-type', TYPES.slice(0, 7)], ['e-type', TYPES], ['e-bay', BAYS]]) { const v = $(i).value; $(i).innerHTML = P.map(x => `<option value="${x[0]}">${t(...x)}</option>`).join(''); if (v) $(i).value = v }
+  $('e-night').options[0].text = t('No', 'Tidak'); $('e-night').options[1].text = t('Yes', 'Ya');
+  const ph = { find: ['Plate, name, unit or code', 'Plat, nama, unit atau kod'], pq: ['Check a unit, e.g. A-08-07', 'Semak unit, cth. A-08-07'], 'o-q': ['Search', 'Cari'], 'o-hn': ['Host name', 'Nama host'], 'o-hm': ['Host email', 'Email host'], 'wl-k': ['Plate, unit or IC', 'Plat, unit atau IC'], 'wl-m': ['Instruction to guard', 'Arahan kepada guard'], 'g-n': ['Name', 'Nama'] }; for (const k in ph) $(k).placeholder = t(...ph[k]);
+  $('ot').innerHTML = [['permits', 'Permits', 'Permit'], ['log', 'Visitor log', 'Log pelawat'], ['stay', 'Short stay', 'Short-stay'], ['watch', 'Watch list', 'Senarai perhatian'], ['setup', 'Set up', 'Tetapan']].map(x => `<button data-t="${x[0]}" aria-pressed="${x[0] == tab}">${t(x[1], x[2])}</button>`).join('');
+}
+$('lang').onclick = () => { L = L == 'en' ? 'bm' : 'en'; store.set('lang', L); lang(); paint() };
+function paint() { if (view == 'guard' && G) drawG(); if (view == 'office' && O) drawO(); if (view == 'walk-in') drawW(); if (view == 'signin') signin(); pbtn() }
+
+// ---- which screen
+function route() {
+  const h = location.hash.slice(1); let v = ['walk-in', 'short-stay', 'guard', 'office', 'poster'].includes(h) ? h : h.startsWith('h-') ? 'host' : 'walk-in';
+  if (v == 'guard' && !store.get('guard') && !store.get('office') || v == 'office' && !store.get('office')) { signin.role = v; v = 'signin' }
+  view = v; for (const s of document.querySelectorAll('main>section')) s.hidden = s.id != 'v-' + v; $('bye').hidden = v != 'office'; bar(''); scrollTo(0, 0); clearTimeout(timer);
+  if ($('dlg').open) $('dlg').close();
+  if (v == 'signin') signin(); if (v == 'guard') loadG(); if (v == 'office') loadO(); if (v == 'walk-in') { drawW(); poll() } if (v == 'host') host(h.slice(2)); if (v == 'poster') $('pqr').innerHTML = qr(SITE);
+  if (v == 'short-stay') { $('h-from').min = plus(today(), -1); $('h-from').value ||= today(); $('h-to').min = plus(today(), 1) }
+}
+function bar(m, b, f) { $('bar').hidden = !m; $('bart').textContent = m; $('barb').hidden = !b; if (b) { $('barb').textContent = b; $('barb').onclick = f } }
+
+// ---- sign in (office PIN, or one-time code for the guard tablet)
+function signin() { const g = signin.role == 'guard'; $('lt').textContent = g ? t('Connect this device', 'Sambung peranti ini') : t('Office sign-in', 'Log masuk pejabat'); $('lh').textContent = g ? t('Ask the office for a connection code (Office, Set up). You only do this once on this device.', 'Minta kod sambungan daripada pejabat (Office, Tetapan). Buat sekali sahaja pada peranti ini.') : t('This device stays signed in until you sign out.', 'Peranti ini kekal login sehingga anda log keluar.'); $('ll').textContent = g ? t('8-digit code', 'Kod 8 digit') : t('Office PIN', 'PIN pejabat'); $('l-code').type = g ? 'text' : 'password' }
+$('lf').onsubmit = async e => { e.preventDefault(); const r = signin.role, c = $('l-code').value.trim(); $('lerr').hidden = true; if (!c) return $('l-code').focus(); try { const x = await hold(e.submitter, () => api(r == 'guard' ? 'pair' : 'login', { code: c, pin: c })); store.set(r, x.token); $('l-code').value = ''; route() } catch (x) { bad('l-code', 'lerr', why(x)) } };
+$('bye').onclick = () => { store.set('office', null); O = null; route() };
+
+// ---- visitor on foot
+const mine = () => { try { return JSON.parse(store.get('mine')) } catch { return null } };
+$('wf').onsubmit = async e => {
+  e.preventDefault(); $('werr').hidden = true; const d = { name: $('w-name').value.trim(), ic: ic($('w-ic').value), tel: $('w-tel').value.trim(), unit: unit($('w-unit').value), type: $('w-type').value };
+  if (!d.name) return bad('w-name', 'werr', t('Enter your full name.', 'Isi nama penuh.')); if (!okIc(d.ic)) return bad('w-ic', 'werr', t(...MSG.ic)); if (!d.tel) return bad('w-tel', 'werr', t('Enter your contact number.', 'Isi no. telefon.')); if (!okUnit(d.unit)) return bad('w-unit', 'werr', t('Enter the unit like A-08-07.', 'Isi unit seperti A-08-07.')); if (!$('w-ok').checked) return bad('w-ok', 'werr', t('Please tick the agreement.', 'Sila tanda persetujuan.'));
+  try { const r = await hold(e.submitter, () => api('walk', d)); store.set('mine', JSON.stringify({ key: r.key, no: r.no, st: 'Waiting', at: Date.now() })); e.target.reset(); drawW(); poll() } catch (x) { bad({ unit: 'w-unit', ic: 'w-ic', name: 'w-name' }[x.code], 'werr', why(x)) }
+};
+function drawW() {
+  let m = mine(); if (m && Date.now() - m.at > 432e5) { store.set('mine', null); m = null } $('wf').hidden = !!m; $('wd').hidden = !m; if (!m) return;
+  const again = `<button class="b" id="again">${t('Register another visitor', 'Daftar pelawat lain')}</button>`;
+  $('wd').innerHTML = (m.st == 'Waiting' ? `<h2>${t('Show this to the guard', 'Tunjuk kepada guard')}</h2><div class="big">Q${esc(m.no)}</div><p>${t('Have your IC ready. The guard will confirm with the unit. This page updates by itself.', 'Sediakan IC. Guard akan sahkan dengan unit. Skrin ini dikemas kini sendiri.')}</p>` : m.st == 'Inside' ? `<h2>${t('You may go in', 'Anda boleh masuk')}</h2><div class="pass"><div class="qr">${qr(m.code)}</div><div>${t('Visitor code', 'Kod pelawat')}<strong>${esc(m.code)}</strong></div></div><p>${t('Show this to the guard when you leave.', 'Tunjuk ini kepada guard bila keluar.')}</p>` : m.st == 'Refused' ? `<h2>${t('Entry was not approved', 'Kemasukan tidak diluluskan')}</h2><p>${t('Please speak to the guard.', 'Sila berjumpa guard.')}</p>` : m.st == 'Expired' ? `<h2>${t('This registration has expired', 'Pendaftaran ini sudah luput')}</h2><p>${t('Please register again at the guard house.', 'Sila daftar semula di pos guard.')}</p>` : `<h2>${t('Thank you for visiting', 'Terima kasih')}</h2>`) + again;
+  $('again').onclick = () => { store.set('mine', null); drawW() };
+}
+async function poll() { clearTimeout(timer); const m = mine(); if (view != 'walk-in' || !m || !['Waiting', 'Inside'].includes(m.st)) return; if (!document.hidden) try { const r = await api('walkStatus', { key: m.key }); const now = mine(); if (now?.key == m.key && (r.st != m.st)) { store.set('mine', JSON.stringify({ ...m, st: r.st, code: r.code })); drawW() } } catch { } timer = setTimeout(poll, mine()?.st == 'Inside' ? 60000 : 8000) }
+
+// ---- short-stay guest
+$('sf').onsubmit = async e => {
+  e.preventDefault(); $('herr').hidden = true; const v = i => $('h-' + i).value.trim(), d = { unit: unit(v('unit')), size: v('size'), name: v('name'), ic: ic(v('ic')), plate: v('plate'), mail: v('mail'), host: v('host'), from: v('from'), to: v('to') };
+  if (!isUnit(d.unit)) return bad('h-unit', 'herr', t('Enter the unit like A-08-07.', 'Isi unit seperti A-08-07.')); if (!d.name) return bad('h-name', 'herr', t('Enter your full name.', 'Isi nama penuh.')); if (!okIc(d.ic)) return bad('h-ic', 'herr', t(...MSG.ic)); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.mail)) return bad('h-mail', 'herr', t('Check the email address. The pass is sent there.', 'Semak alamat email. Pas dihantar ke situ.')); if (!d.host) return bad('h-host', 'herr', t(...MSG.host)); if (!d.from || !d.to || d.to <= d.from) return bad('h-to', 'herr', t('Check-out must be after check-in.', 'Tarikh keluar mesti selepas tarikh masuk.')); if (!$('h-ok').checked) return bad('h-ok', 'herr', t('Please tick the agreement.', 'Sila tanda persetujuan.'));
+  try { sent(await hold(e.submitter, () => api('stay', d)), d) } catch (x) { bad({ unit: 'h-unit', full: 'h-unit', unlisted: 'h-unit', ic: 'h-ic', mail: 'h-mail', host: 'h-host', dates: 'h-to' }[x.code], 'herr', why(x)) }
+};
+function sent(r, d) {
+  $('sf').hidden = true; const b = $('sd'); b.hidden = false; b.className = 'stackv';
+  b.innerHTML = r.sent ? `<h2>${t('Check your email', 'Semak email anda')}</h2><p>${t('Your pass was sent to ', 'Pas anda dihantar ke ')}<b style="overflow-wrap:anywhere">${esc(r.mail)}</b>. ${t('If it is not there in a few minutes, look in the spam folder.', 'Kalau tiada dalam beberapa minit, semak folder spam.')}</p>` : r.code ? `<h2>${t('Keep this pass', 'Simpan pas ini')}</h2><p>${t('We could not send the email. Take a screenshot of this page and show it to the guard.', 'Email tidak dapat dihantar. Ambil screenshot skrin ini dan tunjuk kepada guard.')}</p><div class="pass"><div class="qr">${qr(r.code)}</div><div>${t('Pass code', 'Kod pas')}<strong>${esc(r.code)}</strong>${esc(d.unit)}<br>${t('until', 'hingga')} ${dm(d.to)}, 12:00</div></div>` : `<h2>${t('The email was not sent', 'Email tidak dihantar')}</h2><p>${t('Try again later, or show your IC to the guard.', 'Cuba sebentar lagi, atau tunjuk IC kepada guard.')}</p>`;
+  if (r.key && !r.code) b.insertAdjacentHTML('beforeend', `<form id="fx" class="stackv" novalidate><label><b>${t('Wrong email? Type the correct one', 'Email salah? Taip yang betul')}</b><input id="fx-mail" type="email" maxlength="120"></label><p class="warn" id="fxe" role="alert" hidden></p><button class="b">${t('Send again', 'Hantar semula')}</button></form>`);
+  b.insertAdjacentHTML('beforeend', `<button class="b p" id="more">${t('Register another adult', 'Daftar seorang dewasa lagi')}</button>`);
+  if ($('fx')) $('fx').onsubmit = async e => { e.preventDefault(); try { sent(await hold(e.submitter, () => api('stayFix', { key: r.key, mail: $('fx-mail').value.trim() || d.mail })), d) } catch (x) { bad('fx-mail', 'fxe', why(x)) } };
+  $('more').onclick = () => { b.hidden = true; $('sf').hidden = false; for (const i of ['name', 'ic', 'plate', 'mail']) $('h-' + i).value = ''; $('h-ok').checked = false; $('h-name').focus() }; scrollTo(0, 0);
+}
+
+// ---- host: "Not my guest"
+async function host(key) {
+  const b = $('hv'); b.innerHTML = `<p>${t('Loading…', 'Memuatkan…')}</p>`;
+  try {
+    const r = await api('host', { key }); const show = done => { b.innerHTML = done || r.st != 'Active' ? `<h2>${t('This pass is cancelled', 'Pas ini sudah dibatalkan')}</h2><p>${t('The guard will not let this guest in with it.', 'Guard tidak akan benarkan tetamu ini masuk dengannya.')}</p>` : `<h2>${t('Guest for unit ', 'Tetamu untuk unit ')}${esc(r.unit)}</h2><p><b>${esc(r.guest)}</b><br>${dm(r.from)} – ${dm(r.to)}</p><p class="warn" id="hve" role="alert" hidden></p><button class="b r" id="hc">${t('Not my guest, cancel the pass', 'Bukan tetamu saya, batalkan pas')}</button>`; if ($('hc')) $('hc').onclick = async e => { try { await hold(e.target, () => api('hostCancel', { key })); show(true) } catch (x) { bad(null, 'hve', why(x)) } } }; show();
+  } catch (x) { b.innerHTML = `<p class="warn">${x.code == 'gone' ? t('This link is not valid.', 'Pautan ini tidak sah.') : esc(why(x))}</p>` }
+}
+
+// ---- guard post
+const by = () => { try { return JSON.parse(store.get('duty')) || {} } catch { return {} } };
+async function loadG(quiet) {
+  clearTimeout(timer); if (view != 'guard') return;
+  if (!document.hidden) try { G = await api('gstate', {}, store.get('guard') ? 'guard' : 'office'); lastG = Date.now(); failed = false; bar(''); if (view == 'guard') { drawG(); needGuard() } } catch (x) { if (view != 'guard') return; failed = true; bar(lastG ? t('Not updated since ', 'Tidak dikemas kini sejak ') + tm(lastG) + '. ' + why(x) : why(x), t('Try again', 'Cuba lagi'), () => loadG()) }
+  if (view == 'guard') { clearTimeout(timer); timer = setTimeout(loadG, failed ? 8000 : 20000) }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (view == 'guard') loadG(); if (view == 'walk-in') poll(); update() } });
+const Gapi = (a, d) => api(a, { ...d, by: by().name }, store.get('guard') ? 'guard' : 'office');
+async function act(a, d) { try { return await Gapi(a, d) } catch (x) { if (x.code == 'gone') loadG(); throw x } }
+function needGuard() { if (by().shift != shift() && !$('dlg').open) swap(true) }
+function swap(must) { dlg(`<h2>${t('Who is on duty?', 'Siapa bertugas?')}</h2><p>${t('Tap your name. Every entry carries this name until the next shift.', 'Tekan nama anda. Setiap rekod guna nama ini sehingga shift seterusnya.')}</p>`, [...G.guards.map(g => [g, () => { store.set('duty', JSON.stringify({ name: g, shift: shift() })); drawG(); const n = G.inside.length + G.stays.filter(s => s.inside).length; if (must && n) { dlg(`<h2>${t('Hello ', 'Hai ')}${esc(g)}</h2><p>${t(`${n} visitors are still recorded as inside.`, `${n} pelawat masih direkod di dalam.`)} ${G.inside.filter(late).length ? t('Check the ones in red first.', 'Semak yang merah dahulu.') : ''}</p>`, [[t('OK', 'OK'), null, 'p']]); return false } }, g == by().name ? 'p' : '']), ...(must ? [] : [[t('Cancel', 'Batal')]])]) }
+$('swap').onclick = () => G && swap();
+const late = r => !r.night && day(r.at) < today();
+const over = s => today() > s.to || today() == s.to && minute() >= 720, soon = s => today() < s.from, dead = s => s.st != 'Active';
+const sst = s => dead(s) ? t('Pass cancelled', 'Pas dibatalkan') : over(s) ? s.inside ? t('Not left, pass ended', 'Belum keluar, pas tamat') : t('Stay ended', 'Penginapan tamat') : !s.ok ? t('Waiting for ID check', 'Menunggu semakan IC') : s.inside ? t('Inside', 'Di dalam') : t('Out', 'Di luar');
+const hit = (o, q) => { q = flat(q); return !q || [o.name, o.plate, o.unit, o.code].some(x => flat(x).includes(q)) };
+const covers = p => p.from <= today() && today() <= p.to && !(p.to > p.from && dow(today()) == 0), span = p => dm(p.from) + (p.to > p.from ? ' – ' + dm(p.to) : '');
+const none = () => `<p class="mut">${t('No one matches.', 'Tiada padanan.')}</p>`;
+const pline = (p, o) => `<div class="item"><div><b style="font-size:19px">${esc(p.unit)}</b> <span class="tag">${t('Has permit', 'Ada permit')}</span><br><span class="mut">${o || p.to > p.from ? t('For ', 'Untuk ') + span(p) + ' · ' : ''}${t('added ', 'dimasukkan ')}${day(p.at) == today() ? '' : dt(p.at) + ' '}${tm(p.at)}</span></div><button class="b ${o ? '' : 'p'}" data-p="${esc(p.id)}">${t('View permit', 'Lihat permit')}</button></div>`;
+function drawG() {
+  const n = my(Date.now()).getUTCHours(); $('who').textContent = t('On duty: ', 'Bertugas: ') + (by().name || '—') + ' · ' + (n >= 7 && n < 19 ? t('morning shift 7am–7pm', 'shift pagi 7am–7pm') : t('night shift 7pm–7am', 'shift malam 7pm–7am')); $('fresh').textContent = t('Updated ', 'Dikemas kini ') + tm(lastG);
+  const car = mode == 'car'; $('m-car').setAttribute('aria-pressed', car); $('m-walk').setAttribute('aria-pressed', !car); $('snap').className = car ? '' : 'one'; for (const i of ['cap-pl', 'l-plate', 'l-bay']) $(i).hidden = !car;
+  $('wq').innerHTML = G.queue.length ? `<div class="blk"><h2 style="margin-bottom:10px">${t('Walk-ins waiting', 'Pelawat QR menunggu')}</h2>${G.queue.map(w => `<div class="item"><div><b>Q${esc(w.no)} · ${esc(w.unit)}</b><br>${esc(w.name)}</div><button class="b p" data-q="${esc(w.key)}">${t('Check ID', 'Semak IC')}</button></div>`).join('')}</div>` : '';
+  const f = $('find').value; $('cnt').textContent = G.inside.length + G.stays.filter(s => s.inside).length;
+  $('inside').innerHTML = G.inside.filter(r => hit(r, f)).sort((a, b) => late(b) - late(a) || b.at - a.at).map(r => `<div class="item"><div>${r.plate ? `<span class="plate">${esc(r.plate)}</span> ` : ''}<b>${esc(r.unit)}</b><br>${esc(r.name)}<br><span class="${late(r) ? 'late' : 'mut'}">${late(r) ? t('Overstayed, in since ', 'Lebih masa, masuk ') + dt(r.at) + ' ' : t('in since ', 'masuk ')}${tm(r.at)} · ${esc(r.code)}</span></div><button class="b" data-out="${esc(r.code)}">${t('Check out', 'Keluar')}</button></div>`).join('') || none();
+  $('stg').innerHTML = G.stays.filter(s => (s.inside || !dead(s) && !over(s)) && hit(s, f)).sort((a, b) => (over(b) || dead(b)) - (over(a) || dead(a)) || b.inside - a.inside || a.from.localeCompare(b.from)).map(s => `<div class="item"><div>${s.plate ? `<span class="plate">${esc(s.plate)}</span> ` : ''}<b>${esc(s.unit)}</b><br>${esc(s.name)}<br><span class="${over(s) || dead(s) ? 'late' : 'mut'}">${sst(s)} · ${soon(s) ? t('from ', 'mulai ') + dm(s.from) : t('until ', 'hingga ') + dm(s.to)} · ${esc(s.code)}</span></div><button class="b ${s.ok && !s.inside && !soon(s) ? 'p' : ''}" data-g="${esc(s.code)}">${soon(s) ? t('View', 'Lihat') : !s.ok ? t('Check ID', 'Semak IC') : s.inside ? t('Out', 'Keluar') : t('In', 'Masuk')}</button></div>`).join('') || none();
+  drawP(); warnBox();
+}
+function drawP() { const q = flat($('pq').value), m = G.permits.filter(p => covers(p) && (!q || flat(p.unit).includes(q))), l = q ? G.permits.filter(p => !covers(p) && flat(p.unit).includes(q)) : []; $('pt').innerHTML = m.map(p => pline(p)).join('') || (q ? `<p class="warn">${t('No permit today for this unit. Call the office: ', 'Tiada permit hari ini untuk unit ini. Hubungi pejabat: ')}${esc(G.phone)}${l.length ? '<br>' + t('Permit is for ', 'Permit untuk ') + l.map(span).join(', ') : ''}</p>` : `<p class="mut">${t('No moving permits today.', 'Tiada permit pindah hari ini.')}</p>`) }
+const watch = (...x) => G.watch.filter(w => flat(w.k) && x.some(y => flat(y) == flat(w.k))).map(w => w.m);
+function warnBox() { const pl = mode == 'car' ? $('e-plate').value : '', m = watch(pl, unit($('e-unit').value), $('e-ic').value).map(x => t('Watch list: ', 'Senarai perhatian: ') + x); if (flat(pl) && G.inside.some(r => flat(r.plate) == flat(pl))) m.push(t('This plate is already recorded as inside.', 'Plat ini masih direkod di dalam.')); $('alert').hidden = !m.length; $('alert').textContent = m.join(' ') }
+$('find').oninput = () => G && drawG(); $('pq').oninput = () => G && drawP(); $('m-car').onclick = () => { mode = 'car'; G && drawG() }; $('m-walk').onclick = () => { mode = 'walk'; G && drawG() };
+$('ef').oninput = () => G && warnBox(); $('e-plate').onblur = e => e.target.value = plate(e.target.value); $('e-ic').onblur = e => e.target.value = ic(e.target.value); $('e-unit').onblur = e => e.target.value = unit(e.target.value);
+
+// photo to text
+const b64 = b => new Promise((y, n) => { const r = new FileReader; r.onload = () => y(r.result.split(',')[1]); r.onerror = n; r.readAsDataURL(b) });
+async function shrink(f, max, q) { const im = await createImageBitmap(f), s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); return new Promise((y, n) => c.toBlob(b => b ? y(b) : n(), 'image/jpeg', q)) }
+const seq = { id: 0, pl: 0 }, picPl = $('pic-pl').innerHTML;
+async function scan(k, f) {
+  if (!f) return; const my1 = ++seq[k], say1 = m => { if (my1 == seq[k]) $('s-' + k).textContent = m }; say1(t('Reading…', 'Membaca…'));
+  try { const b = await shrink(f, 1600, .85); if (k == 'pl') { const i = new Image; i.alt = t('Plate photo', 'Gambar plat'); i.src = URL.createObjectURL(b); $('pic-pl').replaceChildren(i) } const r = await Gapi('ocr', { kind: k == 'pl' ? 'plate' : 'id', img: await b64(b) }); if (my1 != seq[k]) return; if (k == 'id') { if (r.name) $('e-name').value = r.name; if (r.ic) $('e-ic').value = r.ic } else if (r.plate) $('e-plate').value = r.plate; warnBox(); say1(k == 'id' ? r.name && r.ic ? t('Filled in. Check it.', 'Siap diisi. Sila semak.') : r.name || r.ic ? t('Only part was read. Complete it.', 'Sebahagian sahaja dibaca. Lengkapkan.') : t('Not clear. Retake or type it.', 'Tak jelas. Ambil semula atau taip.') : r.plate ? t('Filled in. Check it.', 'Siap diisi. Sila semak.') : t('Not clear. Retake or type it.', 'Tak jelas. Ambil semula atau taip.')) }
+  catch { say1(t('Could not read. Type it.', 'Gagal dibaca. Sila taip.')) }
+}
+for (const k of ['id', 'pl']) $('f-' + k).onchange = e => { scan(k, e.target.files[0]); e.target.value = '' };
+function clear() { $('ef').reset(); wait = null; $('err').hidden = true; for (const k of ['id', 'pl']) { seq[k]++; $('s-' + k).textContent = '' } $('pic-pl').innerHTML = picPl }
+const form = () => ({ key: wait || undefined, name: $('e-name').value.trim(), ic: ic($('e-ic').value), plate: mode == 'car' ? $('e-plate').value : '', unit: unit($('e-unit').value), tel: $('e-tel').value.trim(), type: $('e-type').value, bay: mode == 'car' ? $('e-bay').value : '', night: !!$('e-night').value, rem: $('e-rem').value.trim() });
+async function enter(d) { const r = await act('enter', d); if (r.v.st == 'Inside') G.inside.push(r.v); G.queue = G.queue.filter(q => q.key != d.key); clear(); drawG(); show(r.v, true) }
+$('ef').onsubmit = async e => { e.preventDefault(); $('err').hidden = true; const d = form(); if (!d.name) return bad('e-name', 'err', t('Enter the visitor’s name.', 'Isi nama pelawat.')); if (!okIc(d.ic)) return bad('e-ic', 'err', t(...MSG.ic)); if (mode == 'car' && !flat(d.plate)) return bad('e-plate', 'err', t('Enter the vehicle number.', 'Isi no. plat.')); if (!okUnit(d.unit)) return bad('e-unit', 'err', t('Enter the unit like A-08-07.', 'Isi unit seperti A-08-07.')); if (!$('e-ok').checked) return bad('e-ok', 'err', t('Confirm with the resident first.', 'Sahkan dengan penghuni dahulu.')); try { await hold([e.submitter, $('refuse')], () => enter(d)) } catch (x) { bad({ unit: 'e-unit', ic: 'e-ic', name: 'e-name' }[x.code], 'err', why(x)) } };
+$('refuse').onclick = () => { const d = form(); if (!d.name && !flat(d.plate)) return bad('e-name', 'err', t('Enter a name or plate first.', 'Isi nama atau plat dahulu.')); dlg(`<h2>${t('Why is entry refused?', 'Kenapa ditolak?')}</h2><label><b>${t('Reason', 'Sebab')}</b><select id="why">${[['Resident not reachable', 'Penghuni tidak dapat dihubungi'], ['Resident did not agree', 'Penghuni tidak benarkan'], ['Would not show ID', 'Enggan tunjuk IC'], ['On watch list', 'Dalam senarai perhatian'], ['Other', 'Lain-lain']].map(x => `<option value="${x[0]}">${t(...x)}</option>`).join('')}</select></label>`, [[t('Refuse entry', 'Tolak kemasukan'), async () => { await enter({ ...d, refuse: true, rem: [$('why').value, d.rem].filter(Boolean).join('. ') }); return false }, 'r'], [t('Cancel', 'Batal')]]) };
+const stat = r => ({ Inside: t('Inside', 'Di dalam'), Left: t('Left', 'Keluar'), Refused: t('Refused', 'Ditolak') })[r.st] || (r.st.startsWith('Left,') ? t('Left, time not recorded', 'Keluar, masa tidak direkod') : r.st);
+function show(r, isNew) { dlg((r.st == 'Refused' ? `<h2>${t('Entry refused', 'Kemasukan ditolak')}</h2>` : `<h2>${isNew ? t('Let in. Visitor pass', 'Dibenarkan masuk. Pas pelawat') : t('Visitor record', 'Rekod pelawat')}</h2><div class="pass"><div class="qr">${qr(r.code)}</div><div>${t('Visitor code', 'Kod pelawat')}<strong>${esc(r.code)}</strong>${r.night ? t('Overnight allowed', 'Dibenarkan bermalam') : t('Valid until ', 'Sah hingga ') + dt(r.at) + ' 23:59'}</div></div>`) + rowsDl([['Unit', r.unit || '—'], [t('Visitor', 'Pelawat'), r.name], [t('NRIC / passport', 'IC / pasport'), r.ic || '—'], [t('Contact', 'Telefon'), r.tel || '—'], [t('Type', 'Jenis'), say(TYPES, r.type)], [t('Vehicle', 'Kenderaan'), r.plate || t('On foot', 'Jalan kaki')], ...(r.bay ? [[t('Parking bay', 'Petak parkir'), say(BAYS, r.bay)]] : []), [t('Overnight', 'Bermalam'), r.night ? t('Yes', 'Ya') : t('No', 'Tidak')], [t('Source', 'Sumber'), r.src], [t('Remark', 'Catatan'), r.rem || '—'], [t('In', 'Masuk'), dt(r.at) + ' ' + tm(r.at) + ', ' + r.by], ...(r.st == 'Inside' ? [] : [['Status', stat(r)]]), ...(r.out ? [[t('Out', 'Keluar'), dt(r.out) + ' ' + tm(r.out) + ', ' + r.close]] : [])]), [[t('Done', 'Selesai'), null, 'p']]) }
+function leave(r) { const go = u => async () => { await act('out', { code: r.code, unknown: u }); G.inside = G.inside.filter(x => x != r); drawG() }; dlg(`<h2>${t('Check out?', 'Rekod keluar?')}</h2><p>${r.plate ? `<span class="plate">${esc(r.plate)}</span> ` : ''}<b>${esc(r.name)}</b><br>${esc(r.unit)} · ${t('in since ', 'masuk ')}${dt(r.at)} ${tm(r.at)}</p>`, [[t('Leaving now', 'Keluar sekarang'), go(false), 'p'], [t('Already left, time not known', 'Sudah keluar, masa tidak tahu'), go(true)], [t('Cancel', 'Batal')]]) }
+function stay(s) {
+  const w = watch(s.plate, s.unit, s.ic).map(x => t('Watch list: ', 'Senarai perhatian: ') + x), go = dir => async () => { await act('move', { code: s.code, dir }); s.inside = dir == 'in'; s.ok = true; s.last = Date.now(); s.lastBy = by().name; if (dir == 'in') s.ic = '•••• ' + s.ic.slice(-4); drawG() }, no = dead(s) || over(s) || soon(s);
+  if (dead(s)) w.push(t('This pass was cancelled. Do not let the guest in. Call the office.', 'Pas ini dibatalkan. Jangan benarkan masuk. Hubungi pejabat.')); else if (over(s)) w.push(t('This pass has ended. Call the host.', 'Pas ini sudah tamat. Hubungi host.')); else if (soon(s)) w.push(t('This stay has not started yet.', 'Penginapan ini belum bermula.')); else if (!s.ok) w.push(t('First arrival: compare the name and number with the IC or passport.', 'Kali pertama: banding nama dan nombor dengan IC atau pasport.'));
+  dlg(`<h2>${t('Short-stay pass', 'Pas short-stay')} ${esc(s.code)}</h2>${w.length ? `<p class="warn">${esc(w.join(' '))}</p>` : `<p class="good">${t('Pass is valid', 'Pas ini sah')}</p>`}` + rowsDl([['Unit', s.unit], [t('Guest', 'Tetamu'), s.name], [t('NRIC / passport', 'IC / pasport'), s.ic], [t('Vehicle', 'Kenderaan'), s.plate || t('On foot', 'Jalan kaki')], [t('Stay', 'Tempoh'), dm(s.from) + ' – ' + dm(s.to)], [t('Host', 'Host'), s.host], ['Status', sst(s)], ...(s.last ? [[t('Last movement', 'Pergerakan akhir'), dt(s.last) + ' ' + tm(s.last) + ', ' + s.lastBy]] : [])]), s.inside ? [[t('Record out', 'Rekod keluar'), go('out'), 'p'], [t('Cancel', 'Batal')]] : no ? [[t('Close', 'Tutup'), null, 'p']] : [[s.ok ? t('Record in', 'Rekod masuk') : t('ID matches, let in', 'IC sepadan, benarkan masuk'), go('in'), 'p'], [t('Cancel', 'Batal')]]);
+}
+async function permit(p, office) {
+  const role = office ? 'office' : store.get('guard') ? 'guard' : 'office', w = office ? [] : watch(p.unit);
+  dlg(`<h2>${esc(p.unit)}</h2>${w.length ? `<p class="warn">${t('Watch list: ', 'Senarai perhatian: ')}${esc(w.join(' '))}</p>` : ''}<p class="good" style="margin-bottom:14px">${t('Has a permit for ', 'Ada permit untuk ')}${span(p)}</p><div id="pgs"><p class="mut">${t('Opening the permit…', 'Membuka permit…')}</p></div>`, [[t('Close', 'Tutup'), null, 'p'], ...(office ? [[t('Remove', 'Buang'), async () => { await api('permitDel', { id: p.id }, 'office'); O.permits = O.permits.filter(x => x != p); drawO() }, 'r']] : [])], true);
+  const box = $('pgs'); try { const r = await api('permitFile', { id: p.id }, role); box.innerHTML = r.pages.map((x, i) => `<img class="pg" alt="${t('Permit page ', 'Muka surat permit ')}${i + 1}" src="data:image/jpeg;base64,${esc(x)}">`).join('') || `<p class="mut">${t('The file is no longer available.', 'Fail tidak lagi tersedia.')}</p>` } catch (x) { box.innerHTML = `<p class="warn">${esc(why(x))}</p>` }
+}
+
+// live QR scan
+const script = src => new Promise((y, n) => { const e = document.createElement('script'); e.src = src; e.onload = y; e.onerror = () => n(fail('net')); document.head.append(e) });
+$('scan').onclick = async () => {
+  if (!G) return; dlg(`<h2>${t('Scan a QR pass', 'Imbas pas QR')}</h2><video id="cam" playsinline muted></video><p id="cams" class="mut" role="status" style="margin:10px 0">${t('Hold the QR in front of the camera.', 'Halakan QR ke kamera.')}</p><label><b>${t('Or type the 6-digit code', 'Atau taip kod 6 digit')}</b><input id="camc" inputmode="numeric" maxlength="6" autocomplete="off"></label>`, [[t('Close', 'Tutup')]]);
+  let on = true, stream = null; onclose = () => { on = false; stream?.getTracks().forEach(x => x.stop()) };
+  const found = c => { if (!on) return; const s = G.stays.find(x => x.code == c), v = G.inside.find(x => x.code == c); if (s) stay(s); else if (v) leave(v); else { $('cams').className = 'warn'; $('cams').textContent = c + ': ' + t('no active pass with this code.', 'tiada pas aktif dengan kod ini.') } };
+  $('camc').oninput = e => { const c = e.target.value.replace(/\D/g, ''); if (c.length == 6) found(c) };
+  try {
+    if (!window.jsQR) await script('lib/jsQR.js'); const m = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); if (!on) return m.getTracks().forEach(x => x.stop()); stream = m; const v = $('cam'); v.srcObject = m; await v.play();
+    const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); let last = '', when = 0;
+    const look = () => { if (!on) return; if (v.videoWidth) { const s = Math.min(1, 640 / v.videoWidth); c.width = v.videoWidth * s; c.height = v.videoHeight * s; x.drawImage(v, 0, 0, c.width, c.height); const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' }), d = r?.data?.trim(); if (d && /^\d{6}$/.test(d) && (d != last || Date.now() - when > 3000)) { last = d; when = Date.now(); found(d) } } setTimeout(look, 120) }; look();
+  } catch { if (on) { $('cam').hidden = true; $('cams').textContent = t('The camera is not available. Type the code.', 'Kamera tidak tersedia. Taip kod.'); $('camc').focus() } }
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.out) leave(G.inside.find(x => x.code == d.out)); if (d.g) stay(G.stays.find(x => x.code == d.g));
+  if (d.p) { const of = view == 'office'; permit((of ? O : G).permits.find(x => x.id == d.p), of) }
+  if (d.q) { const w = G.queue.find(x => x.key == d.q); clear(); mode = 'walk'; wait = w.key; $('e-name').value = w.name; $('e-ic').value = w.ic; $('e-tel').value = w.tel; $('e-unit').value = w.unit; $('e-type').value = w.type; drawG(); $('s-id').textContent = t('From QR. Compare with the IC.', 'Dari QR. Banding dengan IC.'); $('gd').scrollIntoView() }
+  if (d.t) { tab = d.t; lang(); drawO() } if (d.v) show(O.log.find(x => x.code == d.v)); if (d.sv) ostay(O.stays.find(x => x.code == d.sv));
+  const del = (a, x, f) => dlg(`<h2>${t('Remove?', 'Buang?')}</h2><p>${esc(b.closest('.item').querySelector('div').innerText)}</p>`, [[t('Remove', 'Buang'), async () => { await api(a, x, 'office'); f?.(); await loadO() }, 'r'], [t('Cancel', 'Batal')]]);
+  if (d.w) { const w = O.watch[+d.w]; del('watchDel', w) } if (d.dev) del('deviceDel', { id: d.dev }); if (d.hd) del('hostDel', { unit: d.hd }); if (d.gn) { if (O.guards.length < 2) return; del('guards', { names: O.guards.filter((_, i) => i != +d.gn) }) }
+});
+
+// ---- office
+async function loadO() { if (view != 'office') return; $('o-from').value ||= today(); $('o-to').value ||= today(); if (!O) bar(t('Loading…', 'Memuatkan…')); try { O = await api('ostate', { from: $('o-from').value, to: $('o-to').value }, 'office'); bar(''); drawO() } catch (x) { if (view == 'office') bar(why(x), t('Try again', 'Cuba lagi'), loadO) } }
+const rows = () => O.log.filter(r => hit(r, $('o-q').value) && r.at).sort((a, b) => b.at - a.at), cells = (H, a) => '<tr>' + a.map((c, i) => `<td data-l="${H[i]}">${c}</td>`).join('') + '</tr>', short = s => s ? '•••• ' + s.slice(-4) : '';
+function drawO() {
+  document.querySelectorAll('[data-tab]').forEach(e => e.hidden = e.dataset.tab != tab); if (!O) return; pbtn();
+  $('plist').innerHTML = [...O.permits].sort((a, b) => a.from.localeCompare(b.from) || a.unit.localeCompare(b.unit)).map(p => pline(p, 1)).join('');
+  const H = [t('Code', 'Kod'), t('In', 'Masuk'), t('Out', 'Keluar'), t('Visitor', 'Pelawat'), t('Vehicle', 'Kenderaan'), 'Unit', t('Type', 'Jenis'), 'Guard', 'Status']; $('th').innerHTML = H.map(x => `<th>${x}</th>`).join('');
+  $('log').innerHTML = rows().map(r => cells(H, [`<button data-v="${esc(r.code)}">${esc(r.code)}</button>`, dt(r.at) + ' ' + tm(r.at), r.out ? dt(r.out) + ' ' + tm(r.out) : '', esc(r.name) + '<br><span class="mut">' + esc(short(r.ic)) + '</span>', r.plate ? `<span class="plate">${esc(r.plate)}</span>` : t('On foot', 'Jalan kaki'), esc(r.unit), esc(say(TYPES, r.type)), esc(r.by), `<span class="${r.st == 'Refused' || r.st == 'Inside' && late(r) ? 'late' : ''}">${esc(r.st == 'Inside' && late(r) ? t('Overstayed', 'Lebih masa') : stat(r))}</span>`])).join('') || `<tr><td colspan="9">${t('No records for these dates.', 'Tiada rekod pada tarikh ini.')}</td></tr>`;
+  const S = [t('Code', 'Kod'), 'Unit', t('Guest', 'Tetamu'), t('Stay', 'Tempoh'), t('Last movement', 'Pergerakan akhir'), 'Status']; $('sh').innerHTML = S.map(x => `<th>${x}</th>`).join('');
+  $('slog').innerHTML = [...O.stays].sort((a, b) => a.unit.localeCompare(b.unit)).map(s => cells(S, [`<button data-sv="${esc(s.code)}">${esc(s.code)}</button>`, esc(s.unit), esc(s.name) + '<br><span class="mut">' + esc(short(s.ic)) + '</span>', dm(s.from) + ' – ' + dm(s.to), s.last ? dt(s.last) + ' ' + tm(s.last) : '', `<span class="${s.inside && (over(s) || dead(s)) ? 'late' : ''}">${sst(s)}</span>`])).join('') || `<tr><td colspan="6">${t('No short-stay guests.', 'Tiada tetamu short-stay.')}</td></tr>`;
+  const u = {}; O.stays.forEach(s => u[s.unit] = (u[s.unit] || 0) + 1); $('ssum').textContent = Object.keys(u).length ? t('Units with short-stay guests: ', 'Unit dengan tetamu short-stay: ') + Object.entries(u).sort().map(([k, v]) => `${k} (${v})`).join(', ') : '';
+  const li = (a, b, k, v) => `<div class="item"><div><b>${esc(a)}</b><br>${esc(b)}</div><button class="b r" data-${k}="${esc(v)}">${t('Remove', 'Buang')}</button></div>`;
+  $('hl').innerHTML = O.hosts.map(h => li(h.unit, [h.name, h.mail].filter(Boolean).join(' · '), 'hd', h.unit)).join(''); $('o-listed').checked = O.listed; $('wll').innerHTML = O.watch.map((w, i) => li(w.k, w.m, 'w', i)).join('');
+  $('gl').innerHTML = O.guards.map((g, i) => li(g, '', 'gn', i)).join(''); $('dl').innerHTML = O.devices.map(d => li(d.name, t('last seen ', 'kali terakhir ') + dt(d.seen) + ' ' + tm(d.seen), 'dev', d.id)).join('') || `<p class="mut">${t('No tablet connected yet.', 'Belum ada tablet disambung.')}</p>`; $('quota').textContent = t('Emails left today: ', 'Baki email hari ini: ') + O.quota;
+}
+function ostay(s) { dlg(`<h2>${t('Short-stay pass', 'Pas short-stay')} ${esc(s.code)}</h2>` + rowsDl([['Unit', s.unit], [t('Guest', 'Tetamu'), s.name], [t('NRIC / passport', 'IC / pasport'), s.ic], ['Email', s.mail], [t('Vehicle', 'Kenderaan'), s.plate || '—'], [t('Host', 'Host'), s.host], [t('Stay', 'Tempoh'), dm(s.from) + ' – ' + dm(s.to)], ['Status', sst(s)]]), [[t('Close', 'Tutup'), null, 'p'], ...(dead(s) || over(s) ? [] : [[t('Cancel this pass', 'Batalkan pas ini'), async () => { await api('stayCancel', { code: s.code }, 'office'); await loadO() }, 'r']])]) }
+$('o-from').onchange = $('o-to').onchange = () => { if ($('o-from').value && $('o-to').value) loadO() }; $('o-q').oninput = () => O && drawO();
+$('csv').onclick = () => { if (!O) return; const q = s => { s = String(s ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"' }; const x = [['Code', 'Date', 'In', 'Date out', 'Out', 'Name', 'NRIC / Passport', 'Contact', 'Vehicle', 'Unit', 'Type', 'Parking bay', 'Overnight', 'Remark', 'Source', 'Recorded by', 'Closed by', 'Status'], ...rows().map(r => [r.code, dt(r.at), tm(r.at), r.out ? dt(r.out) : '', r.out ? tm(r.out) : '', r.name, r.ic, r.tel, r.plate, r.unit, r.type, r.bay, r.night ? 'Yes' : 'No', r.rem, r.src, r.by, r.close, r.st])].map(a => a.map(q).join(',')).join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + x], { type: 'text/csv' })); a.download = `visitor-log-${$('o-from').value}-to-${$('o-to').value}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) };
+$('wl').onsubmit = async e => { e.preventDefault(); const k = $('wl-k').value.trim(), m = $('wl-m').value.trim(); if (!k || !m) return $(k ? 'wl-m' : 'wl-k').focus(); try { await hold(e.submitter, () => api('watchAdd', { k, m }, 'office')); e.target.reset(); loadO() } catch (x) { bar(why(x)) } };
+$('gf').onsubmit = async e => { e.preventDefault(); const n = $('g-n').value.trim(); if (!n || !O) return $('g-n').focus(); try { await hold(e.submitter, () => api('guards', { names: [...O.guards, n] }, 'office')); e.target.reset(); loadO() } catch (x) { bar(why(x)) } };
+$('hf').onsubmit = async e => { e.preventDefault(); $('oherr').hidden = true; try { await hold(e.submitter, () => api('hostAdd', { unit: unit($('o-hu').value), name: $('o-hn').value.trim(), mail: $('o-hm').value.trim() }, 'office')); e.target.reset(); loadO() } catch (x) { bad(null, 'oherr', why(x)) } };
+$('o-listed').onchange = async e => { const v = e.target.checked; e.target.disabled = true; try { await api('listed', { on: v }, 'office'); O.listed = v } catch (x) { e.target.checked = !v; bar(why(x)) } e.target.disabled = false };
+$('pair').onclick = async e => { try { const r = await hold(e.target, () => api('pairCode', { name: 'Guard post' }, 'office')); $('pc').innerHTML = `<div class="pass" style="max-width:520px"><div class="qr">${qr(SITE + '#guard')}</div><div>${t('Scan with the tablet, then type:', 'Imbas dengan tablet, kemudian taip:')}<strong>${r.code.slice(0, 4)} ${r.code.slice(4)}</strong>${t('Works once, for 15 minutes', 'Sekali guna, 15 minit')}</div></div>` } catch (x) { bar(why(x)) } };
+$('print').onclick = () => print();
+
+// permit upload: PDF pages become pictures here, so the guard only opens pictures
+let read1 = null, pseq = 0;
+const next = () => { let d = plus(today(), 1); return dow(d) == 0 ? plus(d, 1) : d }, live = () => read1?.from && read1.to >= today(), isPdf = f => f.type == 'application/pdf' || /\.pdf$/i.test(f.name);
+function pbtn() { const R = read1, l = live(); $('p-td').textContent = l ? t('Show to guard ', 'Tunjuk kepada guard ') + span(R) : t('Show to guard today', 'Tunjuk kepada guard hari ini'); $('p-nx').hidden = !!l; $('p-nx').textContent = t('Show on ', 'Tunjuk pada ') + dm(next()); $('pinfo').textContent = !R ? '' : R.from ? (l ? t('Moving dates on the permit: ', 'Tarikh pindah pada permit: ') : t('Check: the dates on this permit have passed: ', 'Semak: tarikh pada permit ini sudah berlalu: ')) + span(R) : t('No moving dates found on the file. Choose the day below.', 'Tarikh pindah tidak dijumpai dalam fail. Pilih hari di bawah.') }
+async function pdf(f) { if (!window.pdfjsLib) { await script('lib/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js' } return pdfjsLib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false }).promise }
+$('p-file').onchange = async e => {
+  const f = e.target.files[0], m1 = ++pseq; read1 = null; pbtn(); if (!f) return; const m = f.name.toUpperCase().match(/(?:^|[^A-Z0-9])([A-C]-\d{1,2}[A-Z]?-\d{1,2}[A-Z]?)(?![A-Z0-9])/); $('p-unit').value = m ? unit(m[1]) : ''; let R = {};
+  if (isPdf(f)) try { const g = await (await pdf(f)).getPage(1), T = (await g.getTextContent()).items.filter(i => /^\d\d\/\d\d\/\d{4}$/.test(i.str.trim()) && Math.abs(g.view[3] - i.transform[5] - 347.7) < 6).sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str.trim().split('/').reverse().join('-')); if (T[0]) R = { from: T[0], to: T[1] >= T[0] ? T[1] : T[0] } } catch { }
+  if (m1 != pseq) return; read1 = R; pbtn();
+};
+async function pages(f) { if (!isPdf(f)) return [await b64(await shrink(f, 1500, .7))]; const d = await pdf(f), o = []; for (let i = 1; i <= Math.min(d.numPages, 10); i++) { const g = await d.getPage(i), v = g.getViewport({ scale: 1000 / g.getViewport({ scale: 1 }).width }), c = document.createElement('canvas'); c.width = v.width; c.height = v.height; await g.render({ canvasContext: c.getContext('2d'), viewport: v }).promise; o.push(await b64(await new Promise(y => c.toBlob(y, 'image/jpeg', .62)))) } return o }
+$('pf').onsubmit = async e => {
+  e.preventDefault(); $('perr').hidden = true; const later = e.submitter?.value == '1', u = unit($('p-unit').value), f = $('p-file').files[0]; if (!f) return bad('p-file', 'perr', t('Choose the permit file.', 'Pilih fail permit.')); if (!isUnit(u)) return bad('p-unit', 'perr', t('Enter the unit like A-08-07.', 'Isi unit seperti A-08-07.'));
+  const l = live() && !later, from = l ? read1.from : later ? next() : today(), to = l ? read1.to : from;
+  try { await hold([e.submitter, e.submitter == $('p-td') ? $('p-nx') : $('p-td')], async () => { let P; try { P = await pages(f) } catch { throw fail('file') } await api('permitAdd', { unit: u, from, to, pages: P }, 'office') }); e.target.reset(); read1 = null; pbtn(); loadO() } catch (x) { pbtn(); bad(x.code == 'unit' ? 'p-unit' : 'p-file', 'perr', why(x)) }
+};
+
+// ---- new version check
+const VER = document.querySelector('meta[name=ver]').content; let newer = false;
+async function update() { if (newer) return reload(); try { const h = await (await fetch('index.html?' + Date.now(), { cache: 'no-store' })).text(), m = h.match(/name="ver" content="([^"]+)"/); if (m && m[1] != VER) { newer = true; reload() } } catch { } }
+function reload() { const typing = [...document.querySelectorAll('main>section:not([hidden]) form input:not([type=checkbox],[type=date])')].some(i => i.value) || $('dlg').open; if (typing) bar(t('A new version is ready.', 'Versi baru sudah sedia.'), t('Update now', 'Kemas kini'), () => location.reload()); else location.reload() }
+setInterval(update, 6e5);
+
+addEventListener('hashchange', route); lang(); route();
+}
