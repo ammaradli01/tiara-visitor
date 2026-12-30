@@ -16,8 +16,8 @@ const TABS = {
   'Permit Files': ['Id', 'Page', 'Part', 'Data'],
   'Watch List': ['Match', 'Instruction', 'Added'],
   'Hosts': ['Unit', 'Host Name', 'Email'],
-  'Guards': ['Name'],
-  'Devices': ['Id', 'Role', 'Name', 'Token Hash', 'Created', 'Last Seen', 'Active'],
+  'Guards': ['Name', 'Shift'],
+  'Devices': ['Id', 'Role', 'Name', 'Token Hash', 'Created', 'Last Seen', 'Active', 'Guard'],
   'Settings': ['Name', 'Value', 'What it does'],
 };
 const TIMES = ['Time In', 'Time Out', 'Created', 'First Checked', 'Last Movement', 'Time', 'Added', 'Last Seen'];
@@ -36,6 +36,7 @@ function setup() {
       sh.setFrozenRows(1);
       TABS[n].forEach((h, i) => sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1).setNumberFormat(TIMES.indexOf(h) >= 0 ? 'dd/MM/yyyy HH:mm' : '@'));
     }
+    const last = TABS[n].length; if (String(sh.getRange(1, last).getValues()[0][0]) !== TABS[n][last - 1]) { sh.getRange(1, last).setValues([[TABS[n][last - 1]]]).setFontWeight('bold').setBackground('#40145b').setFontColor('#ffffff'); sh.getRange(2, last, sh.getMaxRows() - 1, 1).setNumberFormat('@'); }
     if (n === 'Permit Files' || n === 'Devices') sh.hideSheet();
   });
   const have = read_('Settings').map(r => r.Name);
@@ -45,7 +46,7 @@ function setup() {
    ['LISTED_UNITS_ONLY', 'NO', 'YES = only units in the Hosts tab get a short-stay pass'],
    ['KEEP_DAYS', '', 'Delete visitor and short-stay records after this many days. Empty = keep.'],
   ].forEach(r => { if (have.indexOf(r[0]) < 0) add_('Settings', { 'Name': r[0], 'Value': r[1], 'What it does': r[2] }); });
-  if (!read_('Guards').length) ['Guard 1', 'Guard 2', 'Supervisor'].forEach(g => add_('Guards', { Name: g }));
+  if (!read_('Guards').length) ['Guard 1', 'Guard 2'].forEach((g, i) => add_('Guards', { Name: g, Shift: i ? 'Night' : 'Day' }));
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'nightly').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('nightly').timeBased().everyDays(1).atHour(1).inTimezone(TZ).create();
 }
@@ -82,6 +83,7 @@ function doPost(e) {
     const old = ridKey && c.get(ridKey);
     if (old) return json_(JSON.parse(old));
     const who = act.role ? auth_(q.t, act.role) : null;
+    if (who && who.name) q.by = who.name;
     let lock = null;
     if (act.write) { lock = LockService.getScriptLock(); if (!lock.tryLock(25000)) throw err_('busy'); }
     try {
@@ -151,13 +153,13 @@ const ACTIONS = {
     tries_();
     const c = CacheService.getScriptCache(), k = 'pair' + String(q.code || '').replace(/\D/g, ''), n = c.get(k);
     if (!n) { tries_(true); throw err_('pin'); }
-    c.remove(k); return device_('guard', n);
+    c.remove(k); const own = n.slice(0, 2) === 'G:', name = n.slice(2); return Object.assign(device_('guard', name, own ? name : ''), { me: own ? name : '' });
   } },
 
   // ---- guard post
-  gstate: { role: 'guard', run: () => {
+  gstate: { role: 'guard', run: (q, w) => {
     const now = Date.now(), today = day_(new Date()), v = read_('Visitors', 3000);
-    return { today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: read_('Guards').map(g => g.Name),
+    return { today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
       inside: v.filter(r => r.Status === 'Inside').map(visitor_),
       queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'] })),
       stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || s['Check In'] <= today).map(s => stay_(s, !s['First Checked'])),
@@ -205,8 +207,8 @@ const ACTIONS = {
       log: read_('Visitors').filter(r => { const d = day_(r['Time In']); return d >= from && d <= to && r.Status !== 'Waiting' && r.Status !== 'Expired' || r.Status === 'Inside'; }).map(r => Object.assign(visitor_(r), { ic: r['NRIC / Passport'] })),
       stays: read_('Short Stay').filter(s => s['Check Out'] >= from || s.Inside === 'Yes').map(s => Object.assign(stay_(s, true), { mail: s.Email })),
       permits: read_('Permits').filter(p => p.To >= today).map(permit_), watch: read_('Watch List').map(w => ({ k: w.Match, m: w.Instruction })),
-      guards: read_('Guards').map(g => g.Name), hosts: read_('Hosts').map(h => ({ unit: h.Unit, name: h['Host Name'], mail: h.Email })), listed: setting_('LISTED_UNITS_ONLY').toUpperCase() === 'YES',
-      devices: read_('Devices').filter(d => d.Active === 'Yes' && d.Role === 'guard').map(d => ({ id: d.Id, name: d.Name, seen: ms_(d['Last Seen']) })), quota: MailApp.getRemainingDailyQuota() };
+      guards: guards_(), hosts: read_('Hosts').map(h => ({ unit: h.Unit, name: h['Host Name'], mail: h.Email })), listed: setting_('LISTED_UNITS_ONLY').toUpperCase() === 'YES',
+      devices: read_('Devices').filter(d => d.Active === 'Yes' && d.Role === 'guard').map(d => ({ id: d.Id, name: d.Name, own: !!d.Guard, seen: ms_(d['Last Seen']) })), quota: MailApp.getRemainingDailyQuota() };
   } },
   permitAdd: { role: 'office', write: true, run: q => {
     const unit = unit_(q.unit), from = date_(q.from), to = date_(q.to), today = day_(new Date());
@@ -226,18 +228,19 @@ const ACTIONS = {
   watchAdd: { role: 'office', write: true, run: q => { const k = txt_(q.k, 40).toUpperCase(), m = txt_(q.m, 300); if (!k || !m) throw err_('bad'); add_('Watch List', { Match: k, Instruction: m, Added: new Date() }); return {}; } },
   watchDel: { role: 'office', write: true, run: q => { drop_('Watch List', r => r.Match === q.k && r.Instruction === q.m); return {}; } },
   guards: { role: 'office', write: true, run: q => {
-    const n = (q.names || []).map(x => txt_(x, 40)).filter(Boolean).slice(0, 40); if (!n.length) throw err_('bad');
-    drop_('Guards', () => true); n.forEach(x => add_('Guards', { Name: x })); return {};
+    const n = (q.names || []).map(x => ({ Name: txt_(x.n, 40), Shift: x.s === 'Night' ? 'Night' : 'Day' })).filter(x => x.Name).slice(0, 40); if (!n.length) throw err_('bad');
+    drop_('Guards', () => true); n.forEach(x => add_('Guards', x)); return {};
   } },
   hostAdd: { role: 'office', write: true, run: q => { const u = unit_(q.unit); if (!UNITS_()[u]) throw err_('unit'); const m = mail_(q.mail); drop_('Hosts', r => r.Unit === u); add_('Hosts', { Unit: u, 'Host Name': txt_(q.name, 80), Email: m }); return {}; } },
   hostDel: { role: 'office', write: true, run: q => { drop_('Hosts', r => r.Unit === q.unit); return {}; } },
   listed: { role: 'office', write: true, run: q => { const r = read_('Settings').find(x => x.Name === 'LISTED_UNITS_ONLY'); set_('Settings', r._r, { Value: q.on ? 'YES' : 'NO' }); return {}; } },
   stayCancel: { role: 'office', write: true, run: q => { const s = read_('Short Stay').find(x => x.Code === String(q.code) && x.Status === 'Active'); if (!s) throw err_('gone'); set_('Short Stay', s._r, { Status: 'Cancelled by office' }); return {}; } },
-  pairCode: { role: 'office', write: true, run: q => { const n = String(num_(8)); CacheService.getScriptCache().put('pair' + n, txt_(q.name, 40) || 'Guard post', 900); return { code: n }; } },
+  pairCode: { role: 'office', write: true, run: q => { const n = String(num_(8)), g = txt_(q.guard, 40); if (g && !guards_().some(x => x.n === g)) throw err_('gone'); CacheService.getScriptCache().put('pair' + n, g ? 'G:' + g : 'T:Guard post tablet', 900); return { code: n }; } },
   deviceDel: { role: 'office', write: true, run: q => { const d = read_('Devices').find(x => x.Id === q.id); if (d) { set_('Devices', d._r, { Active: 'No' }); CacheService.getScriptCache().remove('tok' + d['Token Hash']); } return {}; } },
 };
 
 // ---------------------------------------------------------------- shapes sent to the screens
+function guards_() { return read_('Guards').map(g => ({ n: g.Name, s: g.Shift === 'Night' ? 'Night' : 'Day' })); }
 function mask_(s) { return s ? '•••• ' + String(s).slice(-4) : ''; }
 function visitor_(r) { return { code: r.Code, at: ms_(r['Time In']), out: ms_(r['Time Out']), st: r.Status, name: r.Name, ic: mask_(r['NRIC / Passport']), tel: r.Contact || '', plate: r['Vehicle No'] || '', unit: r.Unit, type: r['Visitor Type'], bay: r['Parking Bay'] || '', night: r.Overnight === 'Yes', rem: r.Remark || '', src: r.Source, by: r['Recorded By'], close: r['Closed By'] || '' }; }
 function stay_(s, full) { return { code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
@@ -284,14 +287,15 @@ function auth_(t, role) {
     const d = read_('Devices').find(x => x['Token Hash'] === h && x.Active === 'Yes');
     if (!d) throw err_('auth');
     set_('Devices', d._r, { 'Last Seen': new Date() });
-    r = d.Role; c.put('tok' + h, r, 1800);
+    r = d.Role + '|' + (d.Guard || ''); c.put('tok' + h, r, 1800);
   }
-  if (r !== role && r !== 'office') throw err_('auth');
-  return r;
+  const p = r.split('|');
+  if (p[0] !== role && p[0] !== 'office') throw err_('auth');
+  return { role: p[0], name: p[1] || '' };
 }
-function device_(role, name) {
+function device_(role, name, guard) {
   const t = Utilities.getUuid() + Utilities.getUuid();
-  add_('Devices', { Id: Utilities.getUuid(), Role: role, Name: name, 'Token Hash': hash_(t), Created: new Date(), 'Last Seen': new Date(), Active: 'Yes' });
+  add_('Devices', { Id: Utilities.getUuid(), Role: role, Name: name, 'Token Hash': hash_(t), Created: new Date(), 'Last Seen': new Date(), Active: 'Yes', Guard: guard || '' });
   return { token: t };
 }
 function tries_(add) { const c = CacheService.getScriptCache(), n = Number(c.get('tries')) || 0; if (add) c.put('tries', String(n + 1), 900); else if (n >= 10) throw err_('locked'); }
