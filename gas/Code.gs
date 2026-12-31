@@ -9,7 +9,7 @@ const TZ = 'Asia/Kuala_Lumpur';
 const UNITS = {"A-05":["02","03","03A","05","06","07","08","09","10","11","12"],"A-06":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-07":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-08":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-09":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-10":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-11":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-12":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-13":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-13A":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-15":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-16":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-17":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16"],"A-18":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16"],"A-19":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-20":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-21":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-22":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-23":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-23A":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-25":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-26":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-27":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-28":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-29":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-30":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-31":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20"],"A-32":["01","02","03","03A","05","06","07","08","09","10"],"B-06":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-07":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-08":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-09":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-10":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-11":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-12":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-13":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-13A":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-15":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"],"B-16":["01","02","03","03A","05","06","07","08","09","10","11","12","13","13A","15","16","17","18","19","20","21","22","23","23A","25"]};
 const PLACES = ['Management Office', 'Global Ark International School'];
 const TABS = {
-  'Visitors': ['Code', 'Time In', 'Time Out', 'Status', 'Name', 'NRIC / Passport', 'Contact', 'Vehicle No', 'Unit', 'Visitor Type', 'Parking Bay', 'Overnight', 'Remark', 'Source', 'Recorded By', 'Closed By', 'Queue No', 'Key', 'Card No'],
+  'Visitors': ['Code', 'Time In', 'Time Out', 'Status', 'Name', 'NRIC / Passport', 'Contact', 'Vehicle No', 'Unit', 'Visitor Type', 'Parking Bay', 'Overnight', 'Remark', 'Source', 'Recorded By', 'Closed By', 'Queue No', 'Key', 'Card No', 'Email'],
   'Short Stay': ['Code', 'Created', 'Status', 'Unit', 'Limit', 'Guest', 'NRIC / Passport', 'Vehicle No', 'Email', 'Host Contact', 'Check In', 'Check Out', 'First Checked', 'Inside', 'Last Movement', 'Last Guard', 'Emails Sent', 'Key', 'Host Key', 'Card No'],
   'Movements': ['Time', 'Code', 'Unit', 'Guest', 'Direction', 'Guard'],
   'Passes': ['No', 'Code', 'Type', 'Status', 'Ref', 'Name', 'Unit', 'Vehicle No', 'Given', 'Given By'],
@@ -99,16 +99,16 @@ const ACTIONS = {
   // ---- anyone
   walk: { write: true, run: q => {
     rate_('walk', 150);
-    const v = person_(q), key = Utilities.getUuid(), today = day_(new Date());
+    const v = person_(q), mail = q.mail ? mail_(q.mail) : '', key = Utilities.getUuid(), today = day_(new Date());
     const n = read_('Visitors', 600).filter(r => r['Queue No'] && day_(r['Time In']) === today).length + 1;
-    add_('Visitors', { Code: '', 'Time In': new Date(), Status: 'Waiting', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, Unit: v.unit, 'Visitor Type': v.type, Overnight: 'No', Source: 'Walk-in QR', 'Queue No': String(n), Key: key });
+    add_('Visitors', { Code: '', 'Time In': new Date(), Status: 'Waiting', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, Unit: v.unit, 'Visitor Type': v.type, Overnight: 'No', Source: 'Walk-in QR', 'Queue No': String(n), Key: key, Email: mail });
     return { key: key, no: n };
   } },
   walkStatus: { run: q => {
     const r = read_('Visitors', 800).find(x => x.Key && x.Key === q.key);
     if (!r) return { st: 'Expired' };
     const late = r.Status === 'Waiting' && Date.now() - ms_(r['Time In']) > 18e5;
-    return { st: late ? 'Expired' : r.Status, code: r.Status === 'Inside' ? r.Code : '', no: r['Queue No'] };
+    return { st: late ? 'Expired' : r.Status, code: r.Status === 'Inside' || r.Code && again_(r) ? r.Code : '', no: r['Queue No'] };
   } },
   stay: { write: true, run: q => {
     rate_('stay', 60);
@@ -157,7 +157,7 @@ const ACTIONS = {
     const now = Date.now(), today = day_(new Date()), v = read_('Visitors', 3000);
     const held = held_(); return { passes: true, today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
       inside: v.filter(r => r.Status === 'Inside').map(visitor_),
-      queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'] })),
+      queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'], mail: r.Email || '' })),
       stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || s['Check In'] <= today).map(s => Object.assign(stay_(s, !s['First Checked']), { cards: held[s.Code] || [] })),
       permits: read_('Permits').filter(p => p.To >= today).map(permit_), watch: read_('Watch List').map(w => ({ k: w.Match, m: w.Instruction })) };
   } },
@@ -167,6 +167,7 @@ const ACTIONS = {
   enter: { role: 'guard', write: true, run: (q, w) => {
     const refuse = !!q.refuse, v = refuse ? loose_(q) : person_(q);
     const o = { Code: code_(), 'Time In': new Date(), Status: refuse ? 'Refused' : 'Inside', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, 'Vehicle No': plate_(q.plate), Unit: v.unit, 'Visitor Type': v.type, 'Parking Bay': BAYS.indexOf(q.bay) >= 0 ? q.bay : '', Overnight: q.night ? 'Yes' : 'No', Remark: txt_(q.rem, 200), Source: q.key ? 'Walk-in QR' : q.plate ? 'Guard post, vehicle' : 'Guard post, on foot', 'Recorded By': txt_(q.by, 40), 'Card No': '' };
+    if (!refuse && !o['Vehicle No'] && q.mail) o.Email = mail_(q.mail);
     const p = q.pass && !refuse ? free_(q.pass, passKind_(v.type)) : null; if (p) o['Card No'] = p.No;
     if (q.key) {
       const r = read_('Visitors', 800).find(x => x.Key === q.key);
@@ -174,6 +175,19 @@ const ACTIONS = {
       set_('Visitors', r._r, o);
     } else add_('Visitors', o);
     if (p) give_(p, o.Code, v.name, v.unit, o['Vehicle No'], o['Recorded By']);
+    return { v: visitor_(o), sent: o.Email ? sendWalk_(o) : null, mail: hideMail_(o.Email || '') };
+  } },
+  // the emailed pass of a visitor on foot is shown at the guard house: who is it, and may they come in again today?
+  code: { role: 'guard', run: q => {
+    const r = read_('Visitors', 3000).filter(x => x.Code && x.Code === String(q.code) && x.Status !== 'Refused').pop();
+    return r ? { v: visitor_(r), again: again_(r) } : {};
+  } },
+  again: { role: 'guard', write: true, run: q => {
+    const r = read_('Visitors', 3000).filter(x => x.Code && x.Code === String(q.code) && x.Status !== 'Refused').pop(), by = txt_(q.by, 40);
+    if (!r || !again_(r)) throw err_('gone');
+    if (r.Status === 'Inside') set_('Visitors', r._r, { Status: 'Left, time not recorded', 'Closed By': by });
+    const o = Object.assign({}, r, { 'Time In': new Date(), 'Time Out': '', Status: 'Inside', Remark: 'Came in again', 'Recorded By': by, 'Closed By': '', 'Queue No': '', Key: '' }); delete o._r;
+    add_('Visitors', o);
     return { v: visitor_(o) };
   } },
   // a physical pass is scanned: is it ours, and who has it?
@@ -260,6 +274,8 @@ const ACTIONS = {
 function guards_() { return read_('Guards').map(g => ({ n: g.Name, s: g.Shift === 'Night' ? 'Night' : 'Day' })); }
 function mask_(s) { return s ? '•••• ' + String(s).slice(-4) : ''; }
 function visitor_(r) { return { code: r.Code, at: ms_(r['Time In']), out: ms_(r['Time Out']), st: r.Status, name: r.Name, ic: mask_(r['NRIC / Passport']), tel: r.Contact || '', plate: r['Vehicle No'] || '', unit: r.Unit, type: r['Visitor Type'], bay: r['Parking Bay'] || '', night: r.Overnight === 'Yes', rem: r.Remark || '', src: r.Source, by: r['Recorded By'], close: r['Closed By'] || '', card: r['Card No'] || '' }; }
+// a pass for a visitor on foot is good for the day it was given (the next day too when overnight was allowed)
+function again_(r) { const d = day_(r['Time In']), t = day_(new Date()); return !r['Vehicle No'] && (r.Status === 'Inside' || r.Status.indexOf('Left') === 0) && (d === t || r.Overnight === 'Yes' && add1_(d, 1) === t); }
 function stay_(s, full) { return { code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', first: ms_(s['First Checked']), last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
 function permit_(p) { return { id: p.Id, unit: p.Unit, from: p.From, to: p.To, at: ms_(p.Added), n: Number(p.Pages) }; }
 function open_(s) { const n = new Date(), d = day_(n); return d >= s['Check In'] && (d < s['Check Out'] || d === s['Check Out'] && Number(Utilities.formatDate(n, TZ, 'H')) < 12); }
@@ -384,13 +400,35 @@ function sendPass_(s) {
     return true;
   } catch (x) { console.error(x); return false; }
 }
+// the same reminder on every emailed pass
+function verify_() { return '<tr><td style="padding:0 28px 18px"><table width="100%" cellpadding="0" cellspacing="0" style="background:#fdf3d7;border-radius:10px"><tr><td style="padding:16px 18px;color:#1f1029"><b style="font-size:18px">Show this pass to the guard every time you enter</b><br>The guard scans it to verify your pass. Keep your IC or passport with you.<div style="margin-top:8px;color:#655570">Tunjuk pas ini kepada guard setiap kali masuk untuk pengesahan. Sediakan IC atau pasport.</div></td></tr></table></td></tr>'; }
 function passHtml_(s) {
   const r = (a, b) => '<tr><td style="padding:9px 0;border-bottom:1px solid #e6dcec;color:#655570;width:38%">' + a + '</td><td style="padding:9px 0;border-bottom:1px solid #e6dcec;font-weight:bold;color:#1f1029">' + esc_(b) + '</td></tr>';
   const p = (a, b) => '<tr><td style="padding:10px 28px 8px"><b>' + a + '</b><br>' + b + '</td></tr>';
   return shell_('<tr><td style="padding:28px 28px 8px"><div style="font-size:26px;font-family:Georgia,serif;line-height:1.2">Your visitor pass is ready</div><p style="margin:14px 0 0">Hi ' + esc_(s.Guest) + ', welcome to Tiara Imperio Residence. Show this pass to the guard each time you go in or out.</p></td></tr>' +
-    '<tr><td style="padding:20px 28px"><table width="100%" cellpadding="0" cellspacing="0" style="background:#40145b;color:#ffffff;border-radius:12px"><tr><td align="center" style="padding:26px 20px"><img src="cid:qr" width="210" height="210" alt="Pass QR code" style="display:block;background:#ffffff;border-radius:8px"><div style="margin-top:16px;font-size:15px">Pass code</div><div style="font-size:44px;line-height:1.1;font-weight:bold;letter-spacing:4px">' + s.Code + '</div><div style="margin-top:8px;color:#e7bd4a;font-weight:bold">Valid until ' + dm_(s['Check Out']) + ', 12:00 noon</div></td></tr></table></td></tr>' +
+    '<tr><td style="padding:20px 28px"><table width="100%" cellpadding="0" cellspacing="0" style="background:#40145b;color:#ffffff;border-radius:12px"><tr><td align="center" style="padding:26px 20px"><img src="cid:qr" width="210" height="210" alt="Pass QR code" style="display:block;background:#ffffff;border-radius:8px"><div style="margin-top:16px;font-size:15px">Pass code</div><div style="font-size:44px;line-height:1.1;font-weight:bold;letter-spacing:4px">' + s.Code + '</div><div style="margin-top:8px;color:#e7bd4a;font-weight:bold">Valid until ' + dm_(s['Check Out']) + ', 12:00 noon</div></td></tr></table></td></tr>' + verify_() +
     '<tr><td style="padding:0 28px 12px"><table width="100%" cellpadding="0" cellspacing="0">' + r('Unit', s.Unit) + r('Guest', s.Guest) + r('IC / passport', 'ending ' + s['NRIC / Passport'].slice(-4)) + (s['Vehicle No'] ? r('Vehicle', s['Vehicle No']) : '') + r('Stay', dm_(s['Check In']) + ' to ' + dm_(s['Check Out'])) + r('Entry', 'In and out as often as you need') + '</table></td></tr>' +
     p('When you first arrive', 'Show your IC or passport together with this pass. The guard compares the two once.') + p('One pass, one adult', "Please don't share it. Other adults staying with you need their own pass.") +
+    p('Need help?', 'Security, 24 hours: ' + esc_(setting_('SECURITY_PHONE')) + '<br>Management office: ' + esc_(setting_('OFFICE_PHONE'))));
+}
+function sendWalk_(r) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 15) return false; // the rest is kept for short-stay passes
+    const qr = qrcode(0, 'M'); qr.addData(r.Code); qr.make();
+    const gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(10, 20).split(',')[1]), 'image/gif', 'pass-' + r.Code + '.gif');
+    MailApp.sendEmail({ to: r.Email, name: 'Tiara Imperio Management Office', subject: 'Your Tiara Imperio visitor pass: unit ' + r.Unit + ', code ' + r.Code, htmlBody: walkHtml_(r), inlineImages: { qr: gif },
+      body: 'Your Tiara Imperio visitor pass\n\nPass code: ' + r.Code + '\nVisiting: ' + r.Unit + '\n' + walkEnd_(r) + '\n\nShow this pass to the guard every time you enter, for verification. Keep your IC or passport with you.\nTunjuk pas ini kepada guard setiap kali masuk untuk pengesahan.' });
+    return true;
+  } catch (x) { console.error(x); return false; }
+}
+function walkEnd_(r) { const d = day_(r['Time In']); return 'Valid until ' + dm_(r.Overnight === 'Yes' ? add1_(d, 1) : d) + ', 11:59 pm'; }
+function walkHtml_(r) {
+  const w = (a, b) => '<tr><td style="padding:9px 0;border-bottom:1px solid #e6dcec;color:#655570;width:38%">' + a + '</td><td style="padding:9px 0;border-bottom:1px solid #e6dcec;font-weight:bold;color:#1f1029">' + esc_(b) + '</td></tr>';
+  const p = (a, b) => '<tr><td style="padding:10px 28px 8px"><b>' + a + '</b><br>' + b + '</td></tr>';
+  return shell_('<tr><td style="padding:28px 28px 8px"><div style="font-size:26px;font-family:Georgia,serif;line-height:1.2">Your visitor pass</div><p style="margin:14px 0 0">Hi ' + esc_(r.Name) + ', welcome to Tiara Imperio Residence.</p></td></tr>' +
+    '<tr><td style="padding:20px 28px"><table width="100%" cellpadding="0" cellspacing="0" style="background:#40145b;color:#ffffff;border-radius:12px"><tr><td align="center" style="padding:26px 20px"><img src="cid:qr" width="210" height="210" alt="Pass QR code" style="display:block;background:#ffffff;border-radius:8px"><div style="margin-top:16px;font-size:15px">Pass code</div><div style="font-size:44px;line-height:1.1;font-weight:bold;letter-spacing:4px">' + r.Code + '</div><div style="margin-top:8px;color:#e7bd4a;font-weight:bold">' + walkEnd_(r) + '</div></td></tr></table></td></tr>' + verify_() +
+    '<tr><td style="padding:0 28px 12px"><table width="100%" cellpadding="0" cellspacing="0">' + w('Visiting', r.Unit) + w('Visitor', r.Name) + w('IC / passport', 'ending ' + r['NRIC / Passport'].slice(-4)) + w('Entry', 'On foot, ' + Utilities.formatDate(r['Time In'], TZ, 'dd/MM/yyyy HH:mm')) + '</table></td></tr>' +
+    p('When you leave', 'Show the pass to the guard again so your exit is recorded.') + p('One pass, one person', "Please don't share it.") +
     p('Need help?', 'Security, 24 hours: ' + esc_(setting_('SECURITY_PHONE')) + '<br>Management office: ' + esc_(setting_('OFFICE_PHONE'))));
 }
 function shell_(rows) { return '<div style="background:#e9e4ec;padding:16px 0"><table width="600" align="center" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#1f1029;font-size:16px;line-height:1.5"><tr><td style="background:#40145b;padding:14px 28px"><img src="' + SITE + 'logo.jpg" width="132" alt="Tiara Imperio Residence" style="display:block;color:#ffffff"></td></tr>' + rows + '<tr><td style="background:#f5eff8;padding:16px 28px;font-size:13px;color:#655570">Your details are used for building security only. Sent automatically by the Tiara Imperio Management Office.</td></tr></table></div>'; }
