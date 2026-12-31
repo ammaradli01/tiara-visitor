@@ -156,7 +156,8 @@ const ACTIONS = {
   // ---- guard post
   gstate: { role: 'guard', run: (q, w) => {
     const now = Date.now(), today = day_(new Date()), v = read_('Visitors', 3000);
-    const held = held_(); return { passes: true, today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
+    const ps = read_('Passes'), held = held_(ps); return { passes: true, pk: ps.map(p => ({ no: p.No, type: p.Type, st: p.Status, ref: p.Ref, at: ms_(p.Given), plate: p['Vehicle No'], h: hash_(p.Code).slice(0, 16) })), // lets the phone recognise a pass at once; the codes themselves stay here
+      gone: v.filter(r => r.Status.indexOf('Left') === 0 && again_(r)).map(visitor_), today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
       inside: v.filter(r => r.Status === 'Inside').map(visitor_),
       queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'], mail: r.Email || '', plate: r['Vehicle No'] || '' })),
       stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || held[s.Code] || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || held[s.Code] || s['Check In'] <= today).map(s => Object.assign(stay_(s, !s['First Checked']), { cards: held[s.Code] || [] })),
@@ -318,7 +319,7 @@ function free_(c, want) {
 function plog_(p, a, by, o) { o = o || { Name: p.Name, Unit: p.Unit, 'Vehicle No': p['Vehicle No'] }; add_('Pass Log', Object.assign({ Time: new Date(), No: p.No, Type: p.Type, Action: a, Guard: by }, o)); }
 function give_(p, ref, name, unit, plate, by) { const o = { Name: name, Unit: unit, 'Vehicle No': plate }; set_('Passes', p._r, Object.assign({ Status: 'Out', Ref: ref, Given: new Date(), 'Given By': by }, o)); plog_(p, 'Given', by, o); }
 function back_(p, by) { set_('Passes', p._r, { Status: 'Free', Ref: '', Name: '', Unit: '', 'Vehicle No': '', Given: '', 'Given By': '' }); plog_(p, 'Returned', by); }
-function held_() { const o = {}; read_('Passes').forEach(p => { if (p.Status === 'Out' && p.Ref) (o[p.Ref] = o[p.Ref] || []).push(p.No); }); return o; }
+function held_(ps) { const o = {}; ps.forEach(p => { if (p.Status === 'Out' && p.Ref) (o[p.Ref] = o[p.Ref] || []).push(p.No); }); return o; }
 function unit_(s) {
   s = txt_(s, 40);
   const m = s.toUpperCase().match(/^([A-C])[\s-]*(\d{1,2}[A-Z]?)[\s-]+(\d{1,2}[A-Z]?)$/) || s.toUpperCase().match(/^([A-C])(\d{2}[A-Z]?)(\d{2}[A-Z]?)$/), z = x => x.replace(/^\d(?!\d)/, d => '0' + d);
