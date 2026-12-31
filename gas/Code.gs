@@ -12,6 +12,8 @@ const TABS = {
   'Visitors': ['Code', 'Time In', 'Time Out', 'Status', 'Name', 'NRIC / Passport', 'Contact', 'Vehicle No', 'Unit', 'Visitor Type', 'Parking Bay', 'Overnight', 'Remark', 'Source', 'Recorded By', 'Closed By', 'Queue No', 'Key', 'Card No'],
   'Short Stay': ['Code', 'Created', 'Status', 'Unit', 'Limit', 'Guest', 'NRIC / Passport', 'Vehicle No', 'Email', 'Host Contact', 'Check In', 'Check Out', 'First Checked', 'Inside', 'Last Movement', 'Last Guard', 'Emails Sent', 'Key', 'Host Key', 'Card No'],
   'Movements': ['Time', 'Code', 'Unit', 'Guest', 'Direction', 'Guard'],
+  'Passes': ['No', 'Code', 'Type', 'Status', 'Ref', 'Name', 'Unit', 'Vehicle No', 'Given', 'Given By'],
+  'Pass Log': ['Time', 'No', 'Type', 'Action', 'Name', 'Unit', 'Vehicle No', 'Guard'],
   'Permits': ['Id', 'Unit', 'From', 'To', 'Added', 'Pages'],
   'Permit Files': ['Id', 'Page', 'Part', 'Data'],
   'Watch List': ['Match', 'Instruction', 'Added'],
@@ -20,7 +22,7 @@ const TABS = {
   'Devices': ['Id', 'Role', 'Name', 'Token Hash', 'Created', 'Last Seen', 'Active', 'Guard'],
   'Settings': ['Name', 'Value', 'What it does'],
 };
-const TIMES = ['Time In', 'Time Out', 'Created', 'First Checked', 'Last Movement', 'Time', 'Added', 'Last Seen'];
+const TIMES = ['Time In', 'Time Out', 'Created', 'First Checked', 'Last Movement', 'Time', 'Added', 'Last Seen', 'Given'];
 const TYPES = ['Visitor / family', 'Delivery', 'E-hailing', 'Home services', 'Contractor', 'Mover', 'Others', 'Short-stay guest'];
 const BAYS = ['Visitor parking', 'Motorcycle parking', 'Drop-off only', 'Loading area'];
 
@@ -29,13 +31,7 @@ function setup() {
   const ss = SpreadsheetApp.getActive();
   ss.setSpreadsheetTimeZone(TZ);
   Object.keys(TABS).forEach(n => {
-    let sh = ss.getSheetByName(n);
-    if (!sh) {
-      sh = ss.insertSheet(n);
-      sh.getRange(1, 1, 1, TABS[n].length).setValues([TABS[n]]).setFontWeight('bold').setBackground('#40145b').setFontColor('#ffffff');
-      sh.setFrozenRows(1);
-      TABS[n].forEach((h, i) => sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1).setNumberFormat(TIMES.indexOf(h) >= 0 ? 'dd/MM/yyyy HH:mm' : '@'));
-    }
+    const sh = sheet_(n);
     const last = TABS[n].length; if (String(sh.getRange(1, last).getValues()[0][0]) !== TABS[n][last - 1]) { sh.getRange(1, last).setValues([[TABS[n][last - 1]]]).setFontWeight('bold').setBackground('#40145b').setFontColor('#ffffff'); sh.getRange(2, last, sh.getMaxRows() - 1, 1).setNumberFormat('@'); }
     if (n === 'Permit Files' || n === 'Devices') sh.hideSheet();
   });
@@ -64,7 +60,7 @@ function nightly() {
     const cut = Date.now() - keep * 864e5;
     drop_('Visitors', r => ms_(r['Time In']) < cut && r.Status !== 'Inside');
     drop_('Short Stay', r => ms_(r.Created) < cut && r.Inside !== 'Yes' && r['Check Out'] < day_(new Date(cut)));
-    drop_('Movements', r => ms_(r.Time) < cut);
+    drop_('Movements', r => ms_(r.Time) < cut); drop_('Pass Log', r => ms_(r.Time) < cut);
   }
 }
 
@@ -105,7 +101,7 @@ const ACTIONS = {
     rate_('walk', 150);
     const v = person_(q), key = Utilities.getUuid(), today = day_(new Date());
     const n = read_('Visitors', 600).filter(r => r['Queue No'] && day_(r['Time In']) === today).length + 1;
-    add_('Visitors', { Code: '', 'Time In': new Date(), Status: 'Waiting', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, Unit: v.unit, 'Visitor Type': v.type, Overnight: 'No', Source: 'Walk-in QR', 'Queue No': String(n), Key: key, 'Card No': card_(q.card) });
+    add_('Visitors', { Code: '', 'Time In': new Date(), Status: 'Waiting', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, Unit: v.unit, 'Visitor Type': v.type, Overnight: 'No', Source: 'Walk-in QR', 'Queue No': String(n), Key: key });
     return { key: key, no: n };
   } },
   walkStatus: { run: q => {
@@ -126,12 +122,11 @@ const ACTIONS = {
     const mine = same.find(s => s['NRIC / Passport'] === v.ic);
     if (mine) {
       if (!mine['First Checked']) { set_('Short Stay', mine._r, { Email: mail, Guest: v.name, 'Vehicle No': plate_(q.plate), 'Host Contact': host, 'Check In': from, 'Check Out': to }); }
-      if (card_(q.card)) set_('Short Stay', mine._r, { 'Card No': card_(q.card) });
       const now = row_('Short Stay', mine._r), sent = sendPass_(now);
       return { key: now['First Checked'] ? '' : now.Key, mail: now['First Checked'] ? hideMail_(now.Email) : now.Email, sent: sent, code: '' };
     }
     if (same.length >= limit) throw err_('full', { n: same.length, max: limit });
-    const s = { 'Card No': card_(q.card), Code: code_(), Created: new Date(), Status: 'Active', Unit: v.unit, Limit: String(limit), Guest: v.name, 'NRIC / Passport': v.ic, 'Vehicle No': plate_(q.plate), Email: mail, 'Host Contact': host, 'Check In': from, 'Check Out': to, Inside: 'No', 'Emails Sent': '0', Key: Utilities.getUuid(), 'Host Key': Utilities.getUuid() };
+    const s = { Code: code_(), Created: new Date(), Status: 'Active', Unit: v.unit, Limit: String(limit), Guest: v.name, 'NRIC / Passport': v.ic, 'Vehicle No': plate_(q.plate), Email: mail, 'Host Contact': host, 'Check In': from, 'Check Out': to, Inside: 'No', 'Emails Sent': '0', Key: Utilities.getUuid(), 'Host Key': Utilities.getUuid() };
     s._r = add_('Short Stay', s);
     const sent = sendPass_(s);
     sendHost_(s);
@@ -160,27 +155,47 @@ const ACTIONS = {
   // ---- guard post
   gstate: { role: 'guard', run: (q, w) => {
     const now = Date.now(), today = day_(new Date()), v = read_('Visitors', 3000);
-    return { cards: true, today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
+    const held = held_(); return { passes: true, today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
       inside: v.filter(r => r.Status === 'Inside').map(visitor_),
-      queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'], card: r['Card No'] || '' })),
-      stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || s['Check In'] <= today).map(s => stay_(s, !s['First Checked'])),
+      queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'] })),
+      stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || s['Check In'] <= today).map(s => Object.assign(stay_(s, !s['First Checked']), { cards: held[s.Code] || [] })),
       permits: read_('Permits').filter(p => p.To >= today).map(permit_), watch: read_('Watch List').map(w => ({ k: w.Match, m: w.Instruction })) };
   } },
   ocr: { role: 'guard', run: q => { rate_('ocr', 400); const text = readPhoto_(q.img); return q.kind === 'plate' ? { plate: findPlate_(text) } : findId_(text); } },
+  // unit, IC and name are checked while the pass camera is open, so a mistake shows before a pass is given
+  check: { role: 'guard', run: q => { person_(q); return {}; } },
   enter: { role: 'guard', write: true, run: (q, w) => {
     const refuse = !!q.refuse, v = refuse ? loose_(q) : person_(q);
-    const o = { Code: code_(), 'Time In': new Date(), Status: refuse ? 'Refused' : 'Inside', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, 'Vehicle No': plate_(q.plate), Unit: v.unit, 'Visitor Type': v.type, 'Parking Bay': BAYS.indexOf(q.bay) >= 0 ? q.bay : '', Overnight: q.night ? 'Yes' : 'No', Remark: txt_(q.rem, 200), Source: q.key ? 'Walk-in QR' : q.plate ? 'Guard post, vehicle' : 'Guard post, on foot', 'Recorded By': txt_(q.by, 40), 'Card No': refuse ? '' : card_(q.card) };
+    const o = { Code: code_(), 'Time In': new Date(), Status: refuse ? 'Refused' : 'Inside', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, 'Vehicle No': plate_(q.plate), Unit: v.unit, 'Visitor Type': v.type, 'Parking Bay': BAYS.indexOf(q.bay) >= 0 ? q.bay : '', Overnight: q.night ? 'Yes' : 'No', Remark: txt_(q.rem, 200), Source: q.key ? 'Walk-in QR' : q.plate ? 'Guard post, vehicle' : 'Guard post, on foot', 'Recorded By': txt_(q.by, 40), 'Card No': '' };
+    const p = q.pass && !refuse ? free_(q.pass, passKind_(v.type)) : null; if (p) o['Card No'] = p.No;
     if (q.key) {
       const r = read_('Visitors', 800).find(x => x.Key === q.key);
       if (!r || r.Status !== 'Waiting') throw err_('gone');
       set_('Visitors', r._r, o);
     } else add_('Visitors', o);
+    if (p) give_(p, o.Code, v.name, v.unit, o['Vehicle No'], o['Recorded By']);
     return { v: visitor_(o) };
   } },
+  // a physical pass is scanned: is it ours, and who has it?
+  pass: { role: 'guard', run: q => {
+    const p = pass_(q.pass); if (!p || p.Status === 'Cancelled') return { st: 'bad', no: p ? p.No : '' };
+    const o = { no: p.No, type: p.Type, st: p.Status === 'Free' ? 'free' : 'out', name: p.Name, unit: p.Unit, plate: p['Vehicle No'], at: ms_(p.Given) };
+    if (p.Status === 'Free') return o;
+    const v = read_('Visitors', 3000).find(r => r.Code === p.Ref); if (v) { o.v = visitor_(v); if (v.Status !== 'Inside') o.st = 'ended'; return o; }
+    const s = read_('Short Stay', 3000).find(r => r.Code === p.Ref); if (s) { o.s = s.Code; if (s.Inside !== 'Yes' && (s.Status !== 'Active' || s['Check Out'] <= day_(new Date()))) o.st = 'ended'; } else o.st = 'ended';
+    return o;
+  } },
+  passStay: { role: 'guard', write: true, run: q => {
+    const s = read_('Short Stay', 3000).find(x => x.Code === String(q.code)); if (!s || s.Status !== 'Active') throw err_('gone');
+    const p = free_(q.pass, 'S'); give_(p, s.Code, s.Guest, s.Unit, plate_(q.plate) || s['Vehicle No'], txt_(q.by, 40)); return { no: p.No };
+  } },
+  passBack: { role: 'guard', write: true, run: q => { const p = read_('Passes').find(x => x.No === String(q.no)); if (!p || p.Status === 'Cancelled') throw err_('gone'); if (p.Status !== 'Free') back_(p, txt_(q.by, 40)); return {}; } },
   out: { role: 'guard', write: true, run: q => {
     const r = read_('Visitors', 3000).find(x => x.Code === String(q.code) && x.Status === 'Inside');
     if (!r) throw err_('gone');
     set_('Visitors', r._r, q.unknown ? { Status: 'Left, time not recorded', 'Closed By': txt_(q.by, 40) } : { Status: 'Left', 'Time Out': new Date(), 'Closed By': txt_(q.by, 40) });
+    const p = r['Card No'] && read_('Passes').find(x => x.No === r['Card No'] && x.Ref === r.Code && x.Status === 'Out');
+    if (p) { if (q.kept) { set_('Passes', p._r, { Status: 'Missing' }); plog_(p, 'Not returned', txt_(q.by, 40)); } else back_(p, txt_(q.by, 40)); }
     return {};
   } },
   move: { role: 'guard', write: true, run: q => {
@@ -204,7 +219,7 @@ const ACTIONS = {
   // ---- office
   ostate: { role: 'office', run: q => {
     const from = date_(q.from), to = date_(q.to), today = day_(new Date());
-    return { today: today, now: Date.now(),
+    return { today: today, now: Date.now(), passes: read_('Passes').map(p => ({ no: p.No, type: p.Type, st: p.Status, name: p.Name, unit: p.Unit, plate: p['Vehicle No'], at: ms_(p.Given) })), plog: read_('Pass Log', 3000).filter(x => day_(x.Time) === today).map(x => ({ no: x.No, type: x.Type, a: x.Action })),
       log: read_('Visitors').filter(r => { const d = day_(r['Time In']); return d >= from && d <= to && r.Status !== 'Waiting' && r.Status !== 'Expired' || r.Status === 'Inside'; }).map(r => Object.assign(visitor_(r), { ic: r['NRIC / Passport'] })),
       stays: read_('Short Stay').filter(s => s['Check Out'] >= from || s.Inside === 'Yes').map(s => Object.assign(stay_(s, true), { mail: s.Email })),
       permits: read_('Permits').filter(p => p.To >= today).map(permit_), watch: read_('Watch List').map(w => ({ k: w.Match, m: w.Instruction })),
@@ -225,6 +240,7 @@ const ACTIONS = {
     add_('Permits', { Id: id, Unit: unit, From: from, To: to, Added: new Date(), Pages: String(pages.length) });
     return {};
   } },
+  passOff: { role: 'office', write: true, run: q => { const p = read_('Passes').find(x => x.No === String(q.no)); if (!p) throw err_('gone'); set_('Passes', p._r, { Status: q.on ? 'Free' : 'Cancelled', Ref: '', Name: '', Unit: '', 'Vehicle No': '', Given: '', 'Given By': '' }); plog_(p, q.on ? 'In use again' : 'Cancelled', 'Office'); return {}; } },
   permitDel: { role: 'office', write: true, run: q => { dropPermit_(q.id); return {}; } },
   watchAdd: { role: 'office', write: true, run: q => { const k = txt_(q.k, 40).toUpperCase(), m = txt_(q.m, 300); if (!k || !m) throw err_('bad'); add_('Watch List', { Match: k, Instruction: m, Added: new Date() }); return {}; } },
   watchDel: { role: 'office', write: true, run: q => { drop_('Watch List', r => r.Match === q.k && r.Instruction === q.m); return {}; } },
@@ -244,7 +260,7 @@ const ACTIONS = {
 function guards_() { return read_('Guards').map(g => ({ n: g.Name, s: g.Shift === 'Night' ? 'Night' : 'Day' })); }
 function mask_(s) { return s ? '•••• ' + String(s).slice(-4) : ''; }
 function visitor_(r) { return { code: r.Code, at: ms_(r['Time In']), out: ms_(r['Time Out']), st: r.Status, name: r.Name, ic: mask_(r['NRIC / Passport']), tel: r.Contact || '', plate: r['Vehicle No'] || '', unit: r.Unit, type: r['Visitor Type'], bay: r['Parking Bay'] || '', night: r.Overnight === 'Yes', rem: r.Remark || '', src: r.Source, by: r['Recorded By'], close: r['Closed By'] || '', card: r['Card No'] || '' }; }
-function stay_(s, full) { return { card: s['Card No'] || '', code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', first: ms_(s['First Checked']), last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
+function stay_(s, full) { return { code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', first: ms_(s['First Checked']), last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
 function permit_(p) { return { id: p.Id, unit: p.Unit, from: p.From, to: p.To, at: ms_(p.Added), n: Number(p.Pages) }; }
 function open_(s) { const n = new Date(), d = day_(n); return d >= s['Check In'] && (d < s['Check Out'] || d === s['Check Out'] && Number(Utilities.formatDate(n, TZ, 'H')) < 12); }
 function dropPermit_(id) { drop_('Permit Files', r => r.Id === id); drop_('Permits', r => r.Id === id); }
@@ -255,7 +271,20 @@ function err_(code, detail) { const e = new Error(code); e.code = code; e.detail
 function txt_(s, n) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/^[\s=+\-@']+/, '').trim().slice(0, n || 100); }
 function tel_(s) { return String(s || '').replace(/[^\d\s-]/g, '').trim().slice(0, 25); }
 function plate_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12).replace(/^([A-Z]+)(\d+)/, '$1 $2'); }
-function card_(s) { const m = String(s || '').toUpperCase().match(/^([VCS])-?(\d{3})$/); return m ? m[1] + '-' + m[2] : ''; }
+// ---- physical passes. The QR holds a random code; the number and the holder are only in the sheet.
+function pass_(c) { c = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length >= 8 ? read_('Passes').find(p => p.Code === c) : null; }
+function passKind_(t) { return t === 'Contractor' || t === 'Mover' || t === 'Home services' ? 'C' : t === 'Short-stay guest' ? 'S' : 'V'; }
+function free_(c, want) {
+  const p = pass_(c); if (!p || p.Status === 'Cancelled') throw err_('pbad');
+  if (p.Type !== want) throw err_('ptype', { no: p.No, want: want });
+  if (p.Status === 'Out') { const v = read_('Visitors', 3000).find(r => r.Code === p.Ref); if (!v || v.Status === 'Inside') throw err_('pused', { no: p.No, name: p.Name, unit: p.Unit }); }
+  if (p.Status !== 'Free') back_(p, 'Found again');
+  return p;
+}
+function plog_(p, a, by, o) { o = o || { Name: p.Name, Unit: p.Unit, 'Vehicle No': p['Vehicle No'] }; add_('Pass Log', Object.assign({ Time: new Date(), No: p.No, Type: p.Type, Action: a, Guard: by }, o)); }
+function give_(p, ref, name, unit, plate, by) { const o = { Name: name, Unit: unit, 'Vehicle No': plate }; set_('Passes', p._r, Object.assign({ Status: 'Out', Ref: ref, Given: new Date(), 'Given By': by }, o)); plog_(p, 'Given', by, o); }
+function back_(p, by) { set_('Passes', p._r, { Status: 'Free', Ref: '', Name: '', Unit: '', 'Vehicle No': '', Given: '', 'Given By': '' }); plog_(p, 'Returned', by); }
+function held_() { const o = {}; read_('Passes').forEach(p => { if (p.Status === 'Out' && p.Ref) (o[p.Ref] = o[p.Ref] || []).push(p.No); }); return o; }
 function unit_(s) {
   s = txt_(s, 40);
   const m = s.toUpperCase().match(/^([A-C])[\s-]*(\d{1,2}[A-Z]?)[\s-]+(\d{1,2}[A-Z]?)$/) || s.toUpperCase().match(/^([A-C])(\d{2}[A-Z]?)(\d{2}[A-Z]?)$/), z = x => x.replace(/^\d(?!\d)/, d => '0' + d);
@@ -306,7 +335,14 @@ function num_(d) { return Math.pow(10, d - 1) + parseInt(Utilities.getUuid().rep
 function code_() { const used = {}; read_('Visitors', 3000).forEach(r => used[r.Code] = 1); read_('Short Stay', 3000).forEach(r => used[r.Code] = 1); let c; do c = String(num_(6)); while (used[c]); return c; }
 
 // ---------------------------------------------------------------- sheet
-function sheet_(n) { return SpreadsheetApp.getActive().getSheetByName(n); }
+function sheet_(n) {
+  const ss = SpreadsheetApp.getActive(); let sh = ss.getSheetByName(n); if (sh) return sh;
+  try { sh = ss.insertSheet(n); } catch (x) { return ss.getSheetByName(n); }
+  sh.getRange(1, 1, 1, TABS[n].length).setValues([TABS[n]]).setFontWeight('bold').setBackground('#40145b').setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+  TABS[n].forEach((h, i) => sh.getRange(2, i + 1, sh.getMaxRows() - 1, 1).setNumberFormat(TIMES.indexOf(h) >= 0 ? 'dd/MM/yyyy HH:mm' : '@'));
+  return sh;
+}
 function read_(n, last) {
   const sh = sheet_(n), H = TABS[n], end = sh.getLastRow();
   if (end < 2) return [];
