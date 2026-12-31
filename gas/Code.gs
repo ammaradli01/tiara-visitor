@@ -101,14 +101,14 @@ const ACTIONS = {
     rate_('walk', 150);
     const v = person_(q), mail = q.mail ? mail_(q.mail) : '', key = Utilities.getUuid(), today = day_(new Date());
     const n = read_('Visitors', 600).filter(r => r['Queue No'] && day_(r['Time In']) === today).length + 1;
-    add_('Visitors', { Code: '', 'Time In': new Date(), Status: 'Waiting', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, Unit: v.unit, 'Visitor Type': v.type, Overnight: 'No', Source: 'Walk-in QR', 'Queue No': String(n), Key: key, Email: mail });
+    add_('Visitors', { Code: '', 'Time In': new Date(), Status: 'Waiting', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, 'Vehicle No': plate_(q.plate), Unit: v.unit, 'Visitor Type': v.type, Overnight: 'No', Source: 'Walk-in QR', 'Queue No': String(n), Key: key, Email: mail });
     return { key: key, no: n };
   } },
   walkStatus: { run: q => {
     const r = read_('Visitors', 800).find(x => x.Key && x.Key === q.key);
     if (!r) return { st: 'Expired' };
     const late = r.Status === 'Waiting' && Date.now() - ms_(r['Time In']) > 18e5;
-    return { st: late ? 'Expired' : r.Status, code: r.Status === 'Inside' || r.Code && again_(r) ? r.Code : '', no: r['Queue No'] };
+    return { st: late ? 'Expired' : r.Status, code: r.Status === 'Inside' || r.Code && again_(r) ? r.Code : '', no: r['Queue No'], car: !!r['Vehicle No'], pass: r['Card No'] || '' };
   } },
   stay: { write: true, run: q => {
     rate_('stay', 60);
@@ -158,7 +158,7 @@ const ACTIONS = {
     const now = Date.now(), today = day_(new Date()), v = read_('Visitors', 3000);
     const held = held_(); return { passes: true, today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
       inside: v.filter(r => r.Status === 'Inside').map(visitor_),
-      queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'], mail: r.Email || '' })),
+      queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'], mail: r.Email || '', plate: r['Vehicle No'] || '' })),
       stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || s['Check In'] <= today).map(s => Object.assign(stay_(s, !s['First Checked']), { cards: held[s.Code] || [] })),
       permits: read_('Permits').filter(p => p.To >= today).map(permit_), watch: read_('Watch List').map(w => ({ k: w.Match, m: w.Instruction })) };
   } },
