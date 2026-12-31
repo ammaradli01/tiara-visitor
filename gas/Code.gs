@@ -10,8 +10,8 @@ const UNITS = {"A-05":["02","03","03A","05","06","07","08","09","10","11","12"],
 const PLACES = ['Management Office', 'Global Ark International School'];
 const TABS = {
   'Visitors': ['Code', 'Time In', 'Time Out', 'Status', 'Name', 'NRIC / Passport', 'Contact', 'Vehicle No', 'Unit', 'Visitor Type', 'Parking Bay', 'Overnight', 'Remark', 'Source', 'Recorded By', 'Closed By', 'Queue No', 'Key', 'Card No', 'Email'],
-  'Short Stay': ['Code', 'Created', 'Status', 'Unit', 'Limit', 'Guest', 'NRIC / Passport', 'Vehicle No', 'Email', 'Host Contact', 'Check In', 'Check Out', 'First Checked', 'Inside', 'Last Movement', 'Last Guard', 'Emails Sent', 'Key', 'Host Key', 'Card No'],
-  'Movements': ['Time', 'Code', 'Unit', 'Guest', 'Direction', 'Guard'],
+  'Short Stay': ['Code', 'Created', 'Status', 'Unit', 'Limit', 'Guest', 'NRIC / Passport', 'Vehicle No', 'Email', 'Host Contact', 'Check In', 'Check Out', 'First Checked', 'Inside', 'Last Movement', 'Last Guard', 'Emails Sent', 'Key', 'Host Key', 'Card No', 'People', 'People In'],
+  'Movements': ['Time', 'Code', 'Unit', 'Guest', 'Direction', 'Guard', 'People'],
   'Passes': ['No', 'Code', 'Type', 'Status', 'Ref', 'Name', 'Unit', 'Vehicle No', 'Given', 'Given By'],
   'Pass Log': ['Time', 'No', 'Type', 'Action', 'Name', 'Unit', 'Vehicle No', 'Guard'],
   'Permits': ['Id', 'Unit', 'From', 'To', 'Added', 'Pages'],
@@ -117,16 +117,17 @@ const ACTIONS = {
     if (from < add1_(today, -30) || to <= from || to < today || to > add1_(from, 90)) throw err_('dates');
     if (setting_('LISTED_UNITS_ONLY').toUpperCase() === 'YES' && !read_('Hosts').some(h => h.Unit === v.unit)) throw err_('unlisted');
     const host = tel_(q.host); if (!host) throw err_('host');
-    const limit = Number(q.size) === 6 ? 6 : 4;
+    const limit = Number(q.size) === 6 ? 6 : 4, people = Math.min(limit, Math.max(1, Math.floor(Number(q.people)) || 1));
     const same = read_('Short Stay').filter(s => s.Status === 'Active' && s.Unit === v.unit && s['Check In'] < to && s['Check Out'] > from);
     const mine = same.find(s => s['NRIC / Passport'] === v.ic);
+    const taken = same.reduce((n, x) => n + (x === mine ? 0 : people_(x)), 0);
+    if (taken + people > limit && !(mine && mine['First Checked'])) throw err_('full', { n: taken, max: limit });
     if (mine) {
-      if (!mine['First Checked']) { set_('Short Stay', mine._r, { Email: mail, Guest: v.name, 'Vehicle No': plate_(q.plate), 'Host Contact': host, 'Check In': from, 'Check Out': to }); }
+      if (!mine['First Checked']) { set_('Short Stay', mine._r, { Email: mail, Guest: v.name, 'Vehicle No': plate_(q.plate), 'Host Contact': host, 'Check In': from, 'Check Out': to, People: String(people) }); }
       const now = row_('Short Stay', mine._r), sent = sendPass_(now);
       return { key: now['First Checked'] ? '' : now.Key, mail: now['First Checked'] ? hideMail_(now.Email) : now.Email, sent: sent, code: '' };
     }
-    if (same.length >= limit) throw err_('full', { n: same.length, max: limit });
-    const s = { Code: code_(), Created: new Date(), Status: 'Active', Unit: v.unit, Limit: String(limit), Guest: v.name, 'NRIC / Passport': v.ic, 'Vehicle No': plate_(q.plate), Email: mail, 'Host Contact': host, 'Check In': from, 'Check Out': to, Inside: 'No', 'Emails Sent': '0', Key: Utilities.getUuid(), 'Host Key': Utilities.getUuid() };
+    const s = { Code: code_(), Created: new Date(), Status: 'Active', Unit: v.unit, Limit: String(limit), Guest: v.name, 'NRIC / Passport': v.ic, 'Vehicle No': plate_(q.plate), Email: mail, 'Host Contact': host, 'Check In': from, 'Check Out': to, Inside: 'No', People: String(people), 'People In': '0', 'Emails Sent': '0', Key: Utilities.getUuid(), 'Host Key': Utilities.getUuid() };
     s._r = add_('Short Stay', s);
     const sent = sendPass_(s);
     sendHost_(s);
@@ -216,13 +217,14 @@ const ACTIONS = {
     const s = read_('Short Stay', 3000).find(x => x.Code === String(q.code));
     if (!s) throw err_('gone');
     const dir = q.dir === 'in' ? 'In' : 'Out';
-    if (dir === 'In' && (s.Inside === 'Yes' || s.Status !== 'Active' || !open_(s))) throw err_('gone');
+    const all = people_(s), was = in_(s), most = dir === 'In' ? all - was : was, n = Math.min(most, Math.max(1, Math.floor(Number(q.n)) || most)), left = dir === 'In' ? was + n : was - n; // one pass for the whole group
+    if (dir === 'In' && (most < 1 || s.Status !== 'Active' || !open_(s))) throw err_('gone');
     if (dir === 'Out' && s.Inside !== 'Yes') throw err_('gone');
-    const now = new Date(), by = txt_(q.by, 40), o = { Inside: dir === 'In' ? 'Yes' : 'No', 'Last Movement': now, 'Last Guard': by };
+    const now = new Date(), by = txt_(q.by, 40), o = { Inside: left > 0 ? 'Yes' : 'No', 'People In': String(left), 'Last Movement': now, 'Last Guard': by };
     if (!s['First Checked']) o['First Checked'] = now;
     set_('Short Stay', s._r, o);
-    add_('Movements', { Time: now, Code: s.Code, Unit: s.Unit, Guest: s.Guest, Direction: dir, Guard: by });
-    return {};
+    add_('Movements', { Time: now, Code: s.Code, Unit: s.Unit, Guest: s.Guest, Direction: dir, Guard: by, People: String(n) });
+    return { in: left };
   } },
   permitFile: { role: 'guard', run: q => {
     const pages = {};
@@ -276,7 +278,9 @@ function mask_(s) { return s ? '•••• ' + String(s).slice(-4) : ''; }
 function visitor_(r) { return { code: r.Code, at: ms_(r['Time In']), out: ms_(r['Time Out']), st: r.Status, name: r.Name, ic: mask_(r['NRIC / Passport']), tel: r.Contact || '', plate: r['Vehicle No'] || '', unit: r.Unit, type: r['Visitor Type'], bay: r['Parking Bay'] || '', night: r.Overnight === 'Yes', rem: r.Remark || '', src: r.Source, by: r['Recorded By'], close: r['Closed By'] || '', card: r['Card No'] || '' }; }
 // a pass for a visitor on foot is good for the day it was given (the next day too when overnight was allowed)
 function again_(r) { const d = day_(r['Time In']), t = day_(new Date()); return !r['Vehicle No'] && (r.Status === 'Inside' || r.Status.indexOf('Left') === 0) && (d === t || r.Overnight === 'Yes' && add1_(d, 1) === t); }
-function stay_(s, full) { return { code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', first: ms_(s['First Checked']), last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
+function people_(s) { return Math.max(1, Number(s.People) || 1); }
+function in_(s) { return s.Inside !== 'Yes' ? 0 : Math.max(1, Number(s['People In']) || 1); }
+function stay_(s, full) { return { n: people_(s), in: in_(s), code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', first: ms_(s['First Checked']), last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
 function permit_(p) { return { id: p.Id, unit: p.Unit, from: p.From, to: p.To, at: ms_(p.Added), n: Number(p.Pages) }; }
 function open_(s) { const n = new Date(), d = day_(n); return d >= s['Check In'] && (d < s['Check Out'] || d === s['Check Out'] && Number(Utilities.formatDate(n, TZ, 'H')) < 12); }
 function dropPermit_(id) { drop_('Permit Files', r => r.Id === id); drop_('Permits', r => r.Id === id); }
@@ -369,7 +373,7 @@ function row_(n, r) { return read_(n).find(o => o._r === r); }
 function add_(n, o) {
   const sh = sheet_(n), H = TABS[n], r = sh.getLastRow() + 1;
   if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 200);
-  const top = sh.getRange(1, H.length); if (!top.getValues()[0][0]) top.setValues([[H[H.length - 1]]]).setFontWeight('bold').setBackground('#40145b').setFontColor('#ffffff');
+  const top = sh.getRange(1, H.length); if (!top.getValues()[0][0]) sh.getRange(1, 1, 1, H.length).setValues([H]).setFontWeight('bold').setBackground('#40145b').setFontColor('#ffffff');
   sh.getRange(r, 1, 1, H.length).setNumberFormats([H.map(h => TIMES.indexOf(h) >= 0 ? 'dd/MM/yyyy HH:mm' : '@')]).setValues([H.map(h => o[h] == null ? '' : o[h])]);
   return r;
 }
@@ -395,20 +399,25 @@ function sendPass_(s) {
     const qr = qrcode(0, 'M'); qr.addData(s.Code); qr.make();
     const gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(10, 20).split(',')[1]), 'image/gif', 'pass-' + s.Code + '.gif');
     MailApp.sendEmail({ to: s.Email, name: 'Tiara Imperio Management Office', subject: 'Your Tiara Imperio pass: unit ' + s.Unit + ', code ' + s.Code, htmlBody: passHtml_(s),
-      body: 'Your Tiara Imperio visitor pass\n\nPass code: ' + s.Code + '\nUnit: ' + s.Unit + '\nValid until ' + dm_(s['Check Out']) + ', 12:00 noon\n\nShow this code and your IC or passport to the guard when you first arrive.', inlineImages: { qr: gif } });
+      body: 'Your Tiara Imperio visitor pass\n\nPass code: ' + s.Code + '\nUnit: ' + s.Unit + '\nValid until ' + dm_(s['Check Out']) + ', 12:00 noon\nPeople: ' + people_(s) + '\n\nShow this pass to the guard every time you enter. Bring your IC or passport when you first arrive.' + (people_(s) > 1 ? '\nShare this pass with the people staying with you.' : ''), inlineImages: { qr: gif } });
     set_('Short Stay', s._r, { 'Emails Sent': String(n + 1) });
     return true;
   } catch (x) { console.error(x); return false; }
 }
 // the same reminder on every emailed pass
 function verify_() { return '<tr><td style="padding:0 28px 18px"><table width="100%" cellpadding="0" cellspacing="0" style="background:#fdf3d7;border-radius:10px"><tr><td style="padding:16px 18px;color:#1f1029"><b style="font-size:18px">Show this pass to the guard every time you enter</b><br>The guard scans it to verify your pass. Keep your IC or passport with you.<div style="margin-top:8px;color:#655570">Tunjuk pas ini kepada guard setiap kali masuk untuk pengesahan. Sediakan IC atau pasport.</div></td></tr></table></td></tr>'; }
+// one person registers and shares the same pass with the rest of the group
+function group_(s) {
+  const n = people_(s), txt = 'Our Tiara Imperio pass\nUnit: ' + s.Unit + '\nPass code: ' + s.Code + '\nValid until ' + dm_(s['Check Out']) + ', 12:00 noon\nShow this code to the guard every time you enter.';
+  return '<tr><td style="padding:10px 28px 8px"><b>' + (n > 1 ? 'One pass for your group of ' + n : 'This pass is for 1 person') + '</b><br>' + (n > 1 ? 'Share it with the people staying with you. Everyone shows this same pass to the guard.<div style="padding:12px 0 4px"><a href="https://wa.me/?text=' + encodeURIComponent(txt) + '" style="display:inline-block;background:#40145b;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Share on WhatsApp</a></div>' : '') + '<div style="color:#655570;margin-top:4px">Wrong number of people? Fill in the form again before you arrive.</div></td></tr>';
+}
 function passHtml_(s) {
   const r = (a, b) => '<tr><td style="padding:9px 0;border-bottom:1px solid #e6dcec;color:#655570;width:38%">' + a + '</td><td style="padding:9px 0;border-bottom:1px solid #e6dcec;font-weight:bold;color:#1f1029">' + esc_(b) + '</td></tr>';
   const p = (a, b) => '<tr><td style="padding:10px 28px 8px"><b>' + a + '</b><br>' + b + '</td></tr>';
   return shell_('<tr><td style="padding:28px 28px 8px"><div style="font-size:26px;font-family:Georgia,serif;line-height:1.2">Your visitor pass is ready</div><p style="margin:14px 0 0">Hi ' + esc_(s.Guest) + ', welcome to Tiara Imperio Residence. Show this pass to the guard each time you go in or out.</p></td></tr>' +
     '<tr><td style="padding:20px 28px"><table width="100%" cellpadding="0" cellspacing="0" style="background:#40145b;color:#ffffff;border-radius:12px"><tr><td align="center" style="padding:26px 20px"><img src="cid:qr" width="210" height="210" alt="Pass QR code" style="display:block;background:#ffffff;border-radius:8px"><div style="margin-top:16px;font-size:15px">Pass code</div><div style="font-size:44px;line-height:1.1;font-weight:bold;letter-spacing:4px">' + s.Code + '</div><div style="margin-top:8px;color:#e7bd4a;font-weight:bold">Valid until ' + dm_(s['Check Out']) + ', 12:00 noon</div></td></tr></table></td></tr>' + verify_() +
-    '<tr><td style="padding:0 28px 12px"><table width="100%" cellpadding="0" cellspacing="0">' + r('Unit', s.Unit) + r('Guest', s.Guest) + r('IC / passport', 'ending ' + s['NRIC / Passport'].slice(-4)) + (s['Vehicle No'] ? r('Vehicle', s['Vehicle No']) : '') + r('Stay', dm_(s['Check In']) + ' to ' + dm_(s['Check Out'])) + r('Entry', 'In and out as often as you need') + '</table></td></tr>' +
-    p('When you first arrive', 'Show your IC or passport together with this pass. The guard compares the two once.') + p('One pass, one adult', "Please don't share it. Other adults staying with you need their own pass.") +
+    '<tr><td style="padding:0 28px 12px"><table width="100%" cellpadding="0" cellspacing="0">' + r('Unit', s.Unit) + r('Guest', s.Guest) + r('People', String(people_(s))) + r('IC / passport', 'ending ' + s['NRIC / Passport'].slice(-4)) + (s['Vehicle No'] ? r('Vehicle', s['Vehicle No']) : '') + r('Stay', dm_(s['Check In']) + ' to ' + dm_(s['Check Out'])) + r('Entry', 'In and out as often as you need') + '</table></td></tr>' +
+    p('When you first arrive', 'Show your IC or passport together with this pass. The guard compares the two once.') + group_(s) +
     p('Need help?', 'Security, 24 hours: ' + esc_(setting_('SECURITY_PHONE')) + '<br>Management office: ' + esc_(setting_('OFFICE_PHONE'))));
 }
 function sendWalk_(r) {
@@ -438,7 +447,7 @@ function sendHost_(s) {
     if (!h || MailApp.getRemainingDailyQuota() < 15) return;
     const link = SITE + '#h-' + s['Host Key'];
     MailApp.sendEmail({ to: h.Email, name: 'Tiara Imperio Management Office', subject: 'Guest registered for your unit ' + s.Unit, body: s.Guest + ' registered to stay in unit ' + s.Unit + ' from ' + dm_(s['Check In']) + ' to ' + dm_(s['Check Out']) + '. Not your guest? Cancel the pass: ' + link,
-      htmlBody: shell_('<tr><td style="padding:28px"><div style="font-size:24px;font-family:Georgia,serif">A guest registered for unit ' + s.Unit + '</div><p>' + esc_(s.Guest) + ' will stay from ' + dm_(s['Check In']) + ' to ' + dm_(s['Check Out']) + '. If you expect this guest, you don\'t need to do anything.</p><p><a href="' + link + '" style="display:inline-block;background:#b3202a;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Not my guest</a></p></td></tr>') });
+      htmlBody: shell_('<tr><td style="padding:28px"><div style="font-size:24px;font-family:Georgia,serif">A guest registered for unit ' + s.Unit + '</div><p>' + esc_(s.Guest) + (people_(s) > 1 ? ' and ' + (people_(s) - 1) + ' more' : '') + ' will stay from ' + dm_(s['Check In']) + ' to ' + dm_(s['Check Out']) + '. If you expect this guest, you don\'t need to do anything.</p><p><a href="' + link + '" style="display:inline-block;background:#b3202a;color:#ffffff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Not my guest</a></p></td></tr>') });
   } catch (x) { console.error(x); }
 }
 
