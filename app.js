@@ -211,8 +211,8 @@ function passCam(title, note, on, more, kind) {
     if (busy) return; const st = $('pst'); st.className = 'lst'; if (!isPass(c)) { st.className = 'lst late'; st.textContent = t('This is not a Tiara Imperio pass.', 'Ini bukan pas Tiara Imperio.'); return }
     busy = true; navigator.vibrate?.(60); st.textContent = t('Checking the pass…', 'Menyemak pas…'); const p = await known(c), box = $('pcam')?.parentElement; if (!box) return;
     if (p && p.type != kind && p.st != 'Cancelled') { st.className = 'lst late'; st.textContent = why({ code: 'ptype', d: { no: p.no, want: kind } }); busy = false; return }
-    const ok = p?.st == 'Free'; if (ok) { box.hidden = true; box.insertAdjacentHTML('afterend', `<div id="pok">${passBanner('ok', t('Pass ', 'Pas ') + esc(p.no), t('Genuine pass. Saving the record…', 'Pas sah. Menyimpan rekod…'))}</div>`); st.textContent = '' }
-    try { await on(c); if (p) markGiven(p.no) } catch (x) { $('pok')?.remove(); if ($('pst')) { box.hidden = false; $('pst').className = 'lst late'; $('pst').textContent = why(x) } } finally { busy = false }
+    const ok = p?.st == 'Free'; if (ok) { box.hidden = true; box.insertAdjacentHTML('afterend', `<div id="pok">${passBanner('ok', t('Pass ', 'Pas ') + esc(p.no), t('Genuine pass. Saving the record…', 'Pas sah. Menyimpan rekod…'))}</div>`); st.textContent = ''; for (const b of $('da').children) b.disabled = true }
+    try { await on(c); if (p) markGiven(p.no) } catch (x) { $('pok')?.remove(); if ($('pst')) { box.hidden = false; for (const b of $('da').children) b.disabled = false; $('pst').className = 'lst late'; $('pst').textContent = why(x) } } finally { busy = false }
   }, () => { $('pst').className = 'lst late'; $('pst').textContent = t('The camera is not available. Allow camera access for this site.', 'Kamera tidak tersedia. Benarkan akses kamera untuk laman ini.') }); onclose = stop;
 }
 // QR reader: ZXing (WebAssembly) is quick and copes with blur, tilt and glare; jsQR is the spare
