@@ -142,7 +142,7 @@ const ACTIONS = {
     return { key: now.Key, mail: now.Email, sent: sent, code: '' };
   } },
   host: { run: q => { const s = host_(q.key); return { unit: s.Unit, guest: s.Guest, from: s['Check In'], to: s['Check Out'], st: s.Status }; } },
-  hostCancel: { write: true, run: q => { const s = host_(q.key); set_('Short Stay', s._r, { Status: 'Cancelled by host' }); return {}; } },
+  hostCancel: { write: true, run: q => { const s = host_(q.key); if (s.Status === 'Active') set_('Short Stay', s._r, { Status: 'Cancelled by host' }); return {}; } },
 
   // ---- sign in
   login: { write: true, run: q => { tries_(); if (String(q.pin || '') !== setting_('OFFICE_PIN') || !setting_('OFFICE_PIN')) { tries_(true); throw err_('pin'); } return device_('office', 'Office'); } },
@@ -159,7 +159,7 @@ const ACTIONS = {
     const held = held_(); return { passes: true, today: today, now: now, phone: setting_('OFFICE_PHONE'), guards: guards_(), me: w.name,
       inside: v.filter(r => r.Status === 'Inside').map(visitor_),
       queue: v.filter(r => r.Status === 'Waiting' && now - ms_(r['Time In']) < 18e5).map(r => ({ key: r.Key, no: r['Queue No'], name: r.Name, ic: r['NRIC / Passport'], tel: r.Contact, unit: r.Unit, type: r['Visitor Type'], mail: r.Email || '', plate: r['Vehicle No'] || '' })),
-      stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || s['Check In'] <= today).map(s => Object.assign(stay_(s, !s['First Checked']), { cards: held[s.Code] || [] })),
+      stays: read_('Short Stay', 3000).filter(s => s.Inside === 'Yes' || held[s.Code] || s['Check Out'] >= today).filter(s => s.Status === 'Active' || s.Inside === 'Yes' || held[s.Code] || s['Check In'] <= today).map(s => Object.assign(stay_(s, !s['First Checked']), { cards: held[s.Code] || [] })),
       permits: read_('Permits').filter(p => p.To >= today).map(permit_), watch: read_('Watch List').map(w => ({ k: w.Match, m: w.Instruction })) };
   } },
   ocr: { role: 'guard', run: q => { rate_('ocr', 400); const text = readPhoto_(q.img); return q.kind === 'plate' ? { plate: findPlate_(text) } : findId_(text); } },
@@ -206,6 +206,16 @@ const ACTIONS = {
   passStay: { role: 'guard', write: true, run: q => {
     const s = read_('Short Stay', 3000).find(x => x.Code === String(q.code)); if (!s || s.Status !== 'Active') throw err_('gone');
     const p = free_(q.pass, 'S'); give_(p, s.Code, s.Guest, s.Unit, plate_(q.plate) || s['Vehicle No'], txt_(q.by, 40)); return { no: p.No };
+  } },
+  // the stay is over: everyone is out, the emailed pass ends and the car passes are taken back (q.got = the numbers handed in)
+  stayEnd: { role: 'guard', write: true, run: q => {
+    const s = read_('Short Stay', 3000).find(x => x.Code === String(q.code)); if (!s || s.Status === 'Checked out') throw err_('gone');
+    const now = new Date(), by = txt_(q.by, 40), n = in_(s), o = { Inside: 'No', 'People In': '0', 'Last Movement': now, 'Last Guard': by };
+    if (s.Status === 'Active') o.Status = 'Checked out';
+    set_('Short Stay', s._r, o);
+    read_('Passes').filter(p => p.Ref === s.Code && p.Status === 'Out').forEach(p => { if ((q.got || []).indexOf(p.No) >= 0) back_(p, by); else { set_('Passes', p._r, { Status: 'Missing' }); plog_(p, 'Not returned', by); } });
+    add_('Movements', { Time: now, Code: s.Code, Unit: s.Unit, Guest: s.Guest, Direction: 'Check out', Guard: by, People: String(n) });
+    return {};
   } },
   passBack: { role: 'guard', write: true, run: q => { const p = read_('Passes').find(x => x.No === String(q.no)); if (!p || p.Status === 'Cancelled') throw err_('gone'); if (p.Status !== 'Free') back_(p, txt_(q.by, 40)); return {}; } },
   out: { role: 'guard', write: true, run: q => {
