@@ -168,7 +168,7 @@ const ACTIONS = {
   enter: { role: 'guard', write: true, run: (q, w) => {
     const refuse = !!q.refuse, v = refuse ? loose_(q) : person_(q);
     const o = { Code: code_(), 'Time In': new Date(), Status: refuse ? 'Refused' : 'Inside', Name: v.name, 'NRIC / Passport': v.ic, Contact: v.tel, 'Vehicle No': plate_(q.plate), Unit: v.unit, 'Visitor Type': v.type, 'Parking Bay': BAYS.indexOf(q.bay) >= 0 ? q.bay : '', Overnight: q.night ? 'Yes' : 'No', Remark: txt_(q.rem, 200), Source: q.key ? 'Walk-in QR' : q.plate ? 'Guard post, vehicle' : 'Guard post, on foot', 'Recorded By': txt_(q.by, 40), 'Card No': '' };
-    if (!refuse && !o['Vehicle No'] && q.mail) o.Email = mail_(q.mail);
+    if (!refuse && q.mail) o.Email = mail_(q.mail);
     const p = q.pass && !refuse ? free_(q.pass, passKind_(v.type)) : null; if (p) o['Card No'] = p.No;
     if (q.key) {
       const r = read_('Visitors', 800).find(x => x.Key === q.key);
@@ -188,7 +188,10 @@ const ACTIONS = {
     if (!r || !again_(r)) throw err_('gone');
     if (r.Status === 'Inside') set_('Visitors', r._r, { Status: 'Left, time not recorded', 'Closed By': by });
     const o = Object.assign({}, r, { 'Time In': new Date(), 'Time Out': '', Status: 'Inside', Remark: 'Came in again', 'Recorded By': by, 'Closed By': '', 'Queue No': '', Key: '' }); delete o._r;
-    add_('Visitors', o);
+    // after leaving, the car pass was handed back: a new one is given if they drive in, none if they walk in
+    const p = r.Status !== 'Inside' && q.pass ? free_(q.pass, passKind_(r['Visitor Type'])) : null;
+    if (r.Status !== 'Inside') { o['Card No'] = p ? p.No : ''; if (q.foot) o['Vehicle No'] = ''; }
+    add_('Visitors', o); if (p) give_(p, o.Code, o.Name, o.Unit, o['Vehicle No'], by);
     return { v: visitor_(o) };
   } },
   // a physical pass is scanned: is it ours, and who has it?
@@ -196,7 +199,7 @@ const ACTIONS = {
     const p = pass_(q.pass); if (!p || p.Status === 'Cancelled') return { st: 'bad', no: p ? p.No : '' };
     const o = { no: p.No, type: p.Type, st: p.Status === 'Free' ? 'free' : 'out', name: p.Name, unit: p.Unit, plate: p['Vehicle No'], at: ms_(p.Given) };
     if (p.Status === 'Free') return o;
-    const v = read_('Visitors', 3000).find(r => r.Code === p.Ref); if (v) { o.v = visitor_(v); if (v.Status !== 'Inside') o.st = 'ended'; return o; }
+    const v = visit_(p.Ref); if (v) { o.v = visitor_(v); if (v.Status !== 'Inside') o.st = 'ended'; return o; }
     const s = read_('Short Stay', 3000).find(r => r.Code === p.Ref); if (s) { o.s = s.Code; if (s.Inside !== 'Yes' && (s.Status !== 'Active' || s['Check Out'] <= day_(new Date()))) o.st = 'ended'; } else o.st = 'ended';
     return o;
   } },
@@ -276,8 +279,9 @@ const ACTIONS = {
 function guards_() { return read_('Guards').map(g => ({ n: g.Name, s: g.Shift === 'Night' ? 'Night' : 'Day' })); }
 function mask_(s) { return s ? '•••• ' + String(s).slice(-4) : ''; }
 function visitor_(r) { return { code: r.Code, at: ms_(r['Time In']), out: ms_(r['Time Out']), st: r.Status, name: r.Name, ic: mask_(r['NRIC / Passport']), tel: r.Contact || '', plate: r['Vehicle No'] || '', unit: r.Unit, type: r['Visitor Type'], bay: r['Parking Bay'] || '', night: r.Overnight === 'Yes', rem: r.Remark || '', src: r.Source, by: r['Recorded By'], close: r['Closed By'] || '', card: r['Card No'] || '' }; }
-// a pass for a visitor on foot is good for the day it was given (the next day too when overnight was allowed)
-function again_(r) { const d = day_(r['Time In']), t = day_(new Date()); return !r['Vehicle No'] && (r.Status === 'Inside' || r.Status.indexOf('Left') === 0) && (d === t || r.Overnight === 'Yes' && add1_(d, 1) === t); }
+function visit_(code) { return read_('Visitors', 3000).filter(r => r.Code === code).pop(); } // the latest entry with this code
+// an emailed visitor pass is good for the day it was given (the next day too when overnight was allowed)
+function again_(r) { const d = day_(r['Time In']), t = day_(new Date()); return (r.Status === 'Inside' || r.Status.indexOf('Left') === 0) && (d === t || r.Overnight === 'Yes' && add1_(d, 1) === t); }
 function people_(s) { return Math.max(1, Number(s.People) || 1); }
 function in_(s) { return s.Inside !== 'Yes' ? 0 : Math.max(1, Number(s['People In']) || 1); }
 function stay_(s, full) { return { n: people_(s), in: in_(s), code: s.Code, unit: s.Unit, name: s.Guest, ic: full ? s['NRIC / Passport'] : mask_(s['NRIC / Passport']), plate: s['Vehicle No'] || '', host: s['Host Contact'], from: s['Check In'], to: s['Check Out'], st: s.Status, ok: !!s['First Checked'], inside: s.Inside === 'Yes', first: ms_(s['First Checked']), last: ms_(s['Last Movement']), lastBy: s['Last Guard'] || '' }; }
@@ -297,7 +301,7 @@ function passKind_(t) { return t === 'Contractor' || t === 'Mover' || t === 'Hom
 function free_(c, want) {
   const p = pass_(c); if (!p || p.Status === 'Cancelled') throw err_('pbad');
   if (p.Type !== want) throw err_('ptype', { no: p.No, want: want });
-  if (p.Status === 'Out') { const v = read_('Visitors', 3000).find(r => r.Code === p.Ref); if (!v || v.Status === 'Inside') throw err_('pused', { no: p.No, name: p.Name, unit: p.Unit }); }
+  if (p.Status === 'Out') { const v = visit_(p.Ref); if (!v || v.Status === 'Inside') throw err_('pused', { no: p.No, name: p.Name, unit: p.Unit }); }
   if (p.Status !== 'Free') back_(p, 'Found again');
   return p;
 }
@@ -426,7 +430,7 @@ function sendWalk_(r) {
     const qr = qrcode(0, 'M'); qr.addData(r.Code); qr.make();
     const gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(10, 20).split(',')[1]), 'image/gif', 'pass-' + r.Code + '.gif');
     MailApp.sendEmail({ to: r.Email, name: 'Tiara Imperio Management Office', subject: 'Your Tiara Imperio visitor pass: unit ' + r.Unit + ', code ' + r.Code, htmlBody: walkHtml_(r), inlineImages: { qr: gif },
-      body: 'Your Tiara Imperio visitor pass\n\nPass code: ' + r.Code + '\nVisiting: ' + r.Unit + '\n' + walkEnd_(r) + '\n\nShow this pass to the guard every time you enter, for verification. Keep your IC or passport with you.\nTunjuk pas ini kepada guard setiap kali masuk untuk pengesahan.' });
+      body: 'Your Tiara Imperio visitor pass\n\nPass code: ' + r.Code + '\nVisiting: ' + r.Unit + '\n' + walkEnd_(r) + (r['Card No'] ? '\nCar pass: ' + r['Card No'] + ' (keep it on your dashboard, return it when you leave)' : '') + '\n\nShow this pass to the guard every time you enter, for verification. Keep your IC or passport with you.\nTunjuk pas ini kepada guard setiap kali masuk untuk pengesahan.' });
     return true;
   } catch (x) { console.error(x); return false; }
 }
@@ -436,8 +440,8 @@ function walkHtml_(r) {
   const p = (a, b) => '<tr><td style="padding:10px 28px 8px"><b>' + a + '</b><br>' + b + '</td></tr>';
   return shell_('<tr><td style="padding:28px 28px 8px"><div style="font-size:26px;font-family:Georgia,serif;line-height:1.2">Your visitor pass</div><p style="margin:14px 0 0">Hi ' + esc_(r.Name) + ', welcome to Tiara Imperio Residence.</p></td></tr>' +
     '<tr><td style="padding:20px 28px"><table width="100%" cellpadding="0" cellspacing="0" style="background:#40145b;color:#ffffff;border-radius:12px"><tr><td align="center" style="padding:26px 20px"><img src="cid:qr" width="210" height="210" alt="Pass QR code" style="display:block;background:#ffffff;border-radius:8px"><div style="margin-top:16px;font-size:15px">Pass code</div><div style="font-size:44px;line-height:1.1;font-weight:bold;letter-spacing:4px">' + r.Code + '</div><div style="margin-top:8px;color:#e7bd4a;font-weight:bold">' + walkEnd_(r) + '</div></td></tr></table></td></tr>' + verify_() +
-    '<tr><td style="padding:0 28px 12px"><table width="100%" cellpadding="0" cellspacing="0">' + w('Visiting', r.Unit) + w('Visitor', r.Name) + w('IC / passport', 'ending ' + r['NRIC / Passport'].slice(-4)) + w('Entry', 'On foot, ' + Utilities.formatDate(r['Time In'], TZ, 'dd/MM/yyyy HH:mm')) + '</table></td></tr>' +
-    p('When you leave', 'Show the pass to the guard again so your exit is recorded.') + p('One pass, one person', "Please don't share it.") +
+    '<tr><td style="padding:0 28px 12px"><table width="100%" cellpadding="0" cellspacing="0">' + w('Visiting', r.Unit) + w('Visitor', r.Name) + w('IC / passport', 'ending ' + r['NRIC / Passport'].slice(-4)) + (r['Vehicle No'] ? w('Vehicle', r['Vehicle No']) : '') + (r['Card No'] ? w('Car pass', r['Card No']) : '') + w('Entry', Utilities.formatDate(r['Time In'], TZ, 'dd/MM/yyyy HH:mm')) + '</table></td></tr>' +
+    (r['Card No'] ? p('Your car pass, ' + r['Card No'], 'Keep it on your dashboard, facing out. Give it back to the guard when you leave.') : '') + p('When you leave', 'Show the pass to the guard again so your exit is recorded.') + p('One pass, one person', "Please don't share it.") +
     p('Need help?', 'Security, 24 hours: ' + esc_(setting_('SECURITY_PHONE')) + '<br>Management office: ' + esc_(setting_('OFFICE_PHONE'))));
 }
 function shell_(rows) { return '<div style="background:#e9e4ec;padding:16px 0"><table width="600" align="center" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#1f1029;font-size:16px;line-height:1.5"><tr><td style="background:#40145b;padding:14px 28px"><img src="' + SITE + 'logo.jpg" width="132" alt="Tiara Imperio Residence" style="display:block;color:#ffffff"></td></tr>' + rows + '<tr><td style="background:#f5eff8;padding:16px 28px;font-size:13px;color:#655570">Your details are used for building security only. Sent automatically by the Tiara Imperio Management Office.</td></tr></table></div>'; }
