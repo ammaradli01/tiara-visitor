@@ -23,7 +23,7 @@ const TABS = {
   'Settings': ['Name', 'Value', 'What it does'],
 };
 const TIMES = ['Time In', 'Time Out', 'Created', 'First Checked', 'Last Movement', 'Time', 'Added', 'Last Seen', 'Given'];
-const TYPES = ['Visitor / family', 'Delivery', 'E-hailing', 'Home services', 'Contractor', 'Mover', 'Others', 'Short-stay guest'];
+const TYPES = ['Visitor / family', 'Delivery', 'E-hailing', 'Home services', 'Contractor', 'Mover', 'Others', 'Short-stay guest', 'Airbnb guest'];
 const BAYS = ['Visitor parking', 'Motorcycle parking', 'Drop-off only', 'Loading area'];
 
 // ---------------------------------------------------------------- set up
@@ -184,6 +184,13 @@ const ACTIONS = {
     const r = read_('Visitors', 3000).filter(x => x.Code && x.Code === String(q.code) && x.Status !== 'Refused').pop();
     return r ? { v: visitor_(r), again: again_(r) } : {};
   } },
+  // a wrong category is put right from the visitor's details; the remark keeps what it was and who changed it
+  retype: { role: 'guard', write: true, run: q => {
+    const r = read_('Visitors', 3000).filter(x => x.Code && x.Code === String(q.code) && x.Status === 'Inside').pop(), to = String(q.type || '');
+    if (!r) throw err_('gone'); if (TYPES.indexOf(to) < 0) throw err_('bad');
+    if (to !== r['Visitor Type']) { const rem = [r.Remark, 'Type changed from ' + r['Visitor Type'] + ' to ' + to + ' by ' + txt_(q.by, 40)].filter(String).join('. ').slice(-400); set_('Visitors', r._r, { 'Visitor Type': to, Remark: rem }); r['Visitor Type'] = to; r.Remark = rem; }
+    return { v: visitor_(r) };
+  } },
   again: { role: 'guard', write: true, run: q => {
     const r = read_('Visitors', 3000).filter(x => x.Code && x.Code === String(q.code) && x.Status !== 'Refused').pop(), by = txt_(q.by, 40);
     if (!r || !again_(r)) throw err_('gone');
@@ -308,7 +315,7 @@ function tel_(s) { return String(s || '').replace(/[^\d\s-]/g, '').trim().slice(
 function plate_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12).replace(/^([A-Z]+)(\d+)/, '$1 $2'); }
 // ---- physical passes. The QR holds a random code; the number and the holder are only in the sheet.
 function pass_(c) { c = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.length >= 8 ? read_('Passes').find(p => p.Code === c) : null; }
-function passKind_(t) { return t === 'Contractor' || t === 'Mover' || t === 'Home services' ? 'C' : t === 'Short-stay guest' ? 'S' : 'V'; }
+function passKind_(t) { return t === 'Contractor' || t === 'Mover' || t === 'Home services' ? 'C' : t === 'Short-stay guest' || t === 'Airbnb guest' ? 'S' : 'V'; }
 function free_(c, want) {
   const p = pass_(c); if (!p || p.Status === 'Cancelled') throw err_('pbad');
   if (p.Type !== want) throw err_('ptype', { no: p.No, want: want });
