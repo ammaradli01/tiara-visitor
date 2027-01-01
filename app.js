@@ -1,7 +1,7 @@
-// A phone can hold an older page for some minutes after an update. Never run on a page of another version: fetch the right one.
-const VER = '20270101-2113';
-if (document.querySelector('meta[name=ver]')?.content != VER && !location.search.includes('u=' + VER)) { location.replace(location.pathname + '?u=' + VER + location.hash); throw Error('updating') }
 'use strict';
+// A phone can hold an older page for some minutes after an update. Never run on a page of another version: fetch the right one.
+const VER = '20270101-2117';
+if (document.querySelector('meta[name=ver]')?.content != VER && !location.search.includes('u=' + VER)) { location.replace(location.pathname + '?u=' + VER + location.hash); throw Error('updating') }
 {
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = { get(k) { try { return localStorage.getItem('tv_' + k) } catch { return null } }, set(k, v) { try { v == null ? localStorage.removeItem('tv_' + k) : localStorage.setItem('tv_' + k, v) } catch { } } };
