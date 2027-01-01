@@ -83,7 +83,7 @@ function route() {
   if (v == 'guard' && !store.get('guard') && !store.get('office') || v == 'office' && !store.get('office')) { signin.role = v; v = 'signin' }
   view = v; for (const s of document.querySelectorAll('main>section')) s.hidden = s.id != 'v-' + v; $('bye').hidden = v != 'office'; document.body.classList.toggle('of', v == 'office' || v == 'guard'); bar(''); scrollTo(0, 0); clearTimeout(timer);
   if ($('dlg').open) $('dlg').close();
-  if (v == 'signin') signin(); if (v == 'guard') { loadG(); setTimeout(() => qrReader().catch(() => { }), 800); setTimeout(() => { if (view == 'guard') ocrEngine().catch(() => { }) }, 4000) } if (v == 'office') { loadO(); loadW() } if (v == 'walk-in') { drawW(); poll() } if (v == 'host') host(h.slice(2)); if (v == 'poster') $('pqr').innerHTML = qr(SITE);
+  if (v == 'signin') signin(); if (v == 'guard') { loadG(); setTimeout(() => qrReader().catch(() => { }), 800); setTimeout(() => { if (view == 'guard') ocrEngine().catch(() => { }) }, 1500) } if (v == 'office') { loadO(); loadW() } if (v == 'walk-in') { drawW(); poll() } if (v == 'host') host(h.slice(2)); if (v == 'poster') $('pqr').innerHTML = qr(SITE);
   if (v == 'short-stay') { $('h-from').min = plus(today(), -1); $('h-from').value ||= today(); $('h-to').min = plus(today(), 1) }
 }
 function bar(m, b, f) { $('bar').hidden = !m; $('bart').textContent = m; $('barb').hidden = !b; if (b) { $('barb').textContent = b; $('barb').onclick = f } }
@@ -314,6 +314,7 @@ let ocrP = null;
 const ocrEngine = () => ocrP ||= (async () => {
   if (!window.Tesseract) await script('lib/tess/tesseract.min.js'); const b = SITE + 'lib/tess/';
   const w = await Tesseract.createWorker('eng', 1, { workerPath: b + 'worker.min.js', corePath: b.slice(0, -1), langPath: b.slice(0, -1), workerBlobURL: false, cacheMethod: 'write' });
+  const c = document.createElement('canvas'); c.width = 200; c.height = 60; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, 200, 60); q.fillStyle = '#000'; q.font = '700 34px sans-serif'; q.fillText('AB 12', 30, 42); await w.recognize(c).catch(() => { }); // the first read is the slow one
   return w;
 })().catch(e => { ocrP = null; throw e });
 const okDate = s => /^\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])/.test(s);
@@ -324,9 +325,21 @@ function readPlate(s) {
   if (!all.length) for (const m of up.matchAll(/ ([0158]?[A-Z]{2}|[A-Z][0158][A-Z]) ?(\d{2,4}) ?([A-Z]?) /g)) all.push(m[1].replace(/8/g, 'B').replace(/0/g, 'O').replace(/1/g, 'I').replace(/5/g, 'S') + ' ' + m[2] + m[3]);
   return all.sort((a, b) => b.length - a.length)[0] || '';
 }
+function readName(s) {
+  const L = s.toUpperCase().split(/\r?\n/).map(x => x.replace(/[^A-Z0-9@'\/.\- ]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const stop = /\b(LESEN|MEMANDU|DRIVING|LICEN[CS]E|MALAYSIA|KAD|PENGENALAN|IDENTITY|CARD|MYKAD|WARGANEGARA|NATIONALITY|KELAS|CLASS|TEMPOH|VALIDITY|ALAMAT|ADDRESS|JALAN|JLN|LORONG|TAMAN|KAMPUNG|KG|BANDAR|BLOK|BLOCK|NO|LOT|LELAKI|PEREMPUAN|ISLAM|SELANGOR|JOHOR|KEDAH|KELANTAN|MELAKA|PAHANG|PERAK|PERLIS|SABAH|SARAWAK|TERENGGANU|PUTRAJAYA|KUALA|LUMPUR|PASSPORT|PASPORT|JPJ|PENGARAH|KETUA|MSIA|COMPETENT|CDL|PDL|LDL|GDL|PSV|NAME|NAMA)\b/;
+  const good = l => /^[A-Z][A-Z@'\/.\- ]+$/.test(l) && l.length >= 5 && !stop.test(l);
+  const c = L.map((l, i) => ({ l: l, i: i })).filter(o => good(o.l));
+  const kin = /\b(BIN|BINTI|BT|BTE|A\/L|A\/P|ANAK)\b/;
+  const pick = c.find(o => kin.test(o.l) && o.l.split(' ').length > 1) || c.find(o => o.l.split(' ').length > 1);
+  let name = pick ? pick.l : '';
+  if (pick && L[pick.i + 1] && good(L[pick.i + 1])) name += ' ' + L[pick.i + 1];
+  if (pick && kin.test(pick.l.split(' ')[0]) && L[pick.i - 1] && good(L[pick.i - 1])) name = L[pick.i - 1] + ' ' + pick.l;
+  return kin.test(name) && !/(^| )[A-Z] [A-Z]( |$)/.test(name) ? name.slice(0, 80) : ''; // only a name with BIN, A/L and so on is sure enough without Google
+}
 async function readLive(k) {
   if (!G) return; const id = k == 'id', my1 = ++seq[k];
-  dlg(`<h2>${id ? t('Scan licence or IC', 'Imbas lesen atau IC') : t('Scan number plate', 'Imbas no. plat')}</h2><div class="live ${k}"><video id="lcam" playsinline muted></video><i id="lbox"></i><button id="ltor" type="button" hidden>${t('Light', 'Lampu')}</button></div><p id="lst" role="status" class="lst">${t('Opening the camera…', 'Membuka kamera…')}</p>`, [[t('Type it instead', 'Taip sahaja')]], true);
+  dlg(`<h2>${id ? t('Scan licence or IC', 'Imbas lesen atau IC') : t('Scan number plate', 'Imbas no. plat')}</h2><div class="live ${k}"><video id="lcam" playsinline muted></video><i id="lbox"></i><button id="ltor" type="button" hidden>${t('Light', 'Lampu')}</button></div><p id="lst" role="status" class="lst">${t('Opening the camera…', 'Membuka kamera…')}</p><button type="button" id="luse" class="b p" hidden></button>`, [[t('Type it instead', 'Taip sahaja')]], true);
   let on = true, stream = null; onclose = () => { on = false; stream?.getTracks().forEach(x => x.stop()) };
   const say2 = m => { if (on) $('lst').textContent = m }, v = $('lcam');
   try { const m = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return m.getTracks().forEach(x => x.stop()); stream = m; v.srcObject = m; await v.play() }
@@ -340,24 +353,33 @@ async function readLive(k) {
   const prep = (c, flip) => { const q = c.getContext('2d'), d = q.getImageData(0, 0, c.width, c.height), a = d.data, H = new Uint32Array(256); let e = 0, last = 0; for (let i = 0; i < a.length; i += 4) { const g = (a[i] * 77 + a[i + 1] * 150 + a[i + 2] * 29) >> 8; H[g]++; a[i] = g; if (i % (c.width * 4)) e += Math.abs(g - last); last = g } const n = a.length / 4; let lo = 0, hi = 255, k2 = 0; while ((k2 += H[lo]) < n * .02) lo++; k2 = 0; while ((k2 += H[hi]) < n * .02) hi--; const m = 255 / Math.max(30, hi - lo); for (let i = 0; i < a.length; i += 4) { let g = Math.max(0, Math.min(255, (a[i] - lo) * m)); if (flip) g = 255 - g; a[i] = a[i + 1] = a[i + 2] = g } q.putImageData(d, 0, 0); return e / n };
   const votes = {}, vote = (x, n) => { if (x) votes[x] = (votes[x] || 0) + n }, best = () => { const e = Object.entries(votes).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length); return e[0] && (!e[1] || e[0][1] > e[1][1] || e[0][0].includes(e[1][0])) ? { x: e[0][0], n: e[0][1] } : { x: '', n: 0 } };
   let asks = 0, busy = false, sharp = null, t0 = Date.now(), lastAsk = Date.now() + (id ? -1200 : 0), nm = '', w = null;
-  const done = r => { if (!on || my1 != seq[k]) return; navigator.vibrate?.(120); $('dlg').close(); if (id) { if (r.name) $('e-name').value = r.name; if (r.ic) $('e-ic').value = r.ic } else $('e-plate').value = plate(r.plate); warnBox(); $('s-' + k).textContent = !id ? t('Read. Check it.', 'Sudah dibaca. Sila semak.') : r.name && r.ic ? t('Read. Compare with the card.', 'Sudah dibaca. Banding dengan kad.') : t('Only part was read. Complete it.', 'Sebahagian sahaja dibaca. Lengkapkan.') };
+  const send = async c => Gapi('ocr', { kind: id ? 'id' : 'plate', img: await b64(await new Promise(y => c.toBlob(y, 'image/jpeg', .8))) });
+  // the IC number is enough to close the camera; the name is filled in behind, unless the guard has typed it
+  const later = async (no, frames) => {
+    const mine = () => my1 == seq[k] && view == 'guard' && $('e-ic').value == no, st = $('s-' + k), was = $('e-name').value; st.textContent = t('IC number read. Reading the name…', 'No. IC dibaca. Membaca nama…');
+    const give = n => { if (!mine()) return; if (n && $('e-name').value == was) $('e-name').value = n; warnBox(); st.textContent = $('e-name').value ? t('Read. Compare with the card.', 'Sudah dibaca. Banding dengan kad.') : t('Type the name from the card.', 'Taip nama dari kad.') };
+    if (waiting) { const r = await waiting; if (r?.name) return give(r.name) }
+    for (const c of frames) { if (!mine()) return; try { const r = await send(c); if (r.name) return give(r.name) } catch { } } give('')
+  };
+  const done = r => { if (!on || my1 != seq[k]) return; navigator.vibrate?.(120); const c = id && !r.name ? [sharp?.c || cut(1300, .06)] : []; if (id && !r.name && spare) c.push(spare); $('dlg').close(); if (id) { $('e-ic').value = r.ic; if (r.name) $('e-name').value = r.name } else $('e-plate').value = plate(r.plate); warnBox(); $('s-' + k).textContent = !id ? t('Read. Check it.', 'Sudah dibaca. Sila semak.') : t('Read. Compare with the card.', 'Sudah dibaca. Banding dengan kad.'); if (id && !r.name) later(r.ic, c) };
+  let waiting = null, spare = null; const names = {};
   const ask = async () => {
-    busy = true; asks++; lastAsk = Date.now(); const c = sharp?.c || cut(1500, .06); sharp = null;
+    busy = true; asks++; lastAsk = Date.now(); const c = sharp?.c || cut(1300, .06); spare = c; sharp = null; waiting = send(c).catch(x => { bad = x; return null }); let bad = null;
     try {
-      const r = await Gapi('ocr', { kind: id ? 'id' : 'plate', img: await b64(await new Promise(y => c.toBlob(y, 'image/jpeg', .85))) }); if (!on) return;
+      const r = await waiting; if (!on) return; if (!r) { if (bad?.code != 'auth') await new Promise(y => setTimeout(y, 1500)); return }
       if (!id) { vote(plate(r.plate || ''), 2); return } if (r.name) nm = r.name; if (r.ic) vote(r.ic, 2);
-      const b = best(); if (r.ic && r.name) return done(r); if (nm && b.n >= 2) return done({ name: nm, ic: b.x }); if (b.n >= 4 && asks >= 2) return done({ name: nm, ic: b.x });
-    } catch (x) { if (x.code == 'auth') return; await new Promise(y => setTimeout(y, 1500)) } finally { busy = false; lastAsk = Date.now() }
+      const b = best(); if (b.n >= 2) done({ name: nm, ic: b.x });
+    } finally { busy = false; waiting = null; lastAsk = Date.now() }
   };
   ocrEngine().then(e => w = e).catch(() => { });
   for (let i = 0; on; i++) {
     if (!v.videoWidth || document.hidden) { await new Promise(y => setTimeout(y, 150)); continue }
-    let c = cut(id ? 1000 : 640, id ? 0 : .02); const deg = [0, 0, 0, 0, 6, 6, -6, -6][i % 8]; if (!id && deg) { const c2 = document.createElement('canvas'), q = c2.getContext('2d', { willReadFrequently: true }); c2.width = c.width; c2.height = c.height; q.fillStyle = '#777'; q.fillRect(0, 0, c.width, c.height); q.translate(c.width / 2, c.height / 2); q.rotate(deg * Math.PI / 180); q.drawImage(c, -c.width / 2, -c.height / 2); c = c2 } const e = prep(c, !id && i % 2 == 0); if (!sharp || e > sharp.e || Date.now() - sharp.t > 2500) sharp = { e, t: Date.now(), c: cut(1500, .06) };
-    if (w) try { if (w.kind != k) { await w.setParameters({ tessedit_pageseg_mode: id ? '6' : '11', tessedit_char_whitelist: id ? '' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' }); w.kind = k } const { data } = await w.recognize(c); if (!on) return; const txt = id ? data.text : data.words.filter(x => x.bbox.x0 > 4 && x.bbox.x1 < c.width - 4).map(x => x.text).join(' '); vote(id ? readIc(txt) : readPlate(txt), 1) } catch { await new Promise(y => setTimeout(y, 300)) } else await new Promise(y => setTimeout(y, 200));
-    const b = best(); if (b.x) say2((id ? t('IC found: ', 'IC dijumpai: ') : t('Plate found: ', 'Plat dijumpai: ')) + b.x + (id ? t('. Reading the name…', '. Membaca nama…') : ''));
-    if (!id && b.n >= 5) return done({ plate: b.x });
-    const gap = id ? b.n >= 2 && !asks ? 0 : 2000 : 2500; if (!busy && asks < 6 && Date.now() - lastAsk > gap) ask();
-    if (id && b.n >= 6 && !busy && asks >= 3) return done({ name: nm, ic: b.x });
+    // white on black first, straight; tilted and black on white only when that finds nothing
+    const deg = i < 5 ? 0 : [0, 7, -7][i % 3], flip = !id && i % 4 != 3; let c = cut(id ? 1000 : 520, id ? 0 : .02); if (!id && deg) { const c2 = document.createElement('canvas'), q = c2.getContext('2d', { willReadFrequently: true }); c2.width = c.width; c2.height = c.height; q.fillStyle = '#777'; q.fillRect(0, 0, c.width, c.height); q.translate(c.width / 2, c.height / 2); q.rotate(deg * Math.PI / 180); q.drawImage(c, -c.width / 2, -c.height / 2); c = c2 } const e = prep(c, flip); if (!sharp || e > sharp.e || Date.now() - sharp.t > 2500) sharp = { e, t: Date.now(), c: cut(1300, .06) };
+    if (w) try { if (w.kind != k) { await w.setParameters({ tessedit_pageseg_mode: id ? '6' : '11', tessedit_char_whitelist: id ? '' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' }); w.kind = k } const { data } = await w.recognize(c); if (!on) return; const txt = id ? data.text : data.words.filter(x => x.bbox.x0 > 4 && x.bbox.x1 < c.width - 4).map(x => x.text).join(' '); const got = id ? readIc(txt) : readPlate(txt); vote(got, !id && got && data.confidence > 82 ? 2 : 1); if (id) { const n = readName(txt); if (n) { names[n] = (names[n] || 0) + 1; if (names[n] >= 2) nm = n } } } catch { await new Promise(y => setTimeout(y, 300)) } else await new Promise(y => setTimeout(y, 200));
+    const b = best(); if (b.x) { say2(t('Found. Hold still, or tap to use it.', 'Dijumpai. Jangan gerak, atau tekan untuk guna.')); const u = $('luse'); u.hidden = false; u.textContent = t('Use ', 'Guna ') + b.x; u.onclick = () => done(id ? { name: nm, ic: b.x } : { plate: b.x }) }
+    if (b.n >= (id ? 2 : 3)) return done(id ? { name: nm, ic: b.x } : { plate: b.x });
+    if (!busy && asks < 6 && Date.now() - lastAsk > (id ? 2000 : asks ? 2500 : 1200)) ask();
     if (!b.x && Date.now() - t0 > 14000) say2(id ? t('Not clear yet. Avoid glare and move closer, or type it.', 'Belum jelas. Elak silau dan rapatkan, atau taip.') : t('Not clear yet. Move closer, or type it.', 'Belum jelas. Rapatkan lagi, atau taip.'));
     await new Promise(y => setTimeout(y, 60));
   }
