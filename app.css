@@ -86,3 +86,4 @@ button.shot{border:0;width:100%;font:inherit;font-weight:800}
 
 .tip{display:flex;gap:13px;align-items:center}.tip i{flex:none;width:46px;height:46px;border-radius:9px;background:#fff;color:#241030;font:700 26px/46px Figtree,sans-serif;text-align:center}.tip b{display:block;font-size:20px;line-height:1.25}.tip span{display:block;font-size:15px;line-height:1.35;margin-top:2px}.advq{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 14px;font-size:16px}
 #luse{width:100%;margin-top:12px;font-size:20px;min-height:56px}#luse[hidden]{display:none}
+.aus{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px}.aus>div{background:var(--soft);border-radius:12px;padding:14px 16px}.aus b{display:block;font:800 34px/1 Figtree,sans-serif}.aus span{display:block;font-weight:700;margin-top:6px}.aus small{font-size:14px}
